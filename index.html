@@ -5916,8 +5916,13 @@ function resolveMarkerPosition(m){
   return null;
 }
 
+function safeColor(c, fallback){
+  if (typeof c !== 'string') return fallback;
+  c = c.trim();
+  return /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(c) ? c : fallback;
+}
 function createUnitMarker(pos, m){
-  var color = m.color || '#52c07a';
+  var color = safeColor(m.color, '#52c07a');
   var icon = m.icon || '⚔️';
   var count = m.count;
   var html = '<div class="map-marker unit-marker" style="background:' + color + '">' +
@@ -5932,7 +5937,7 @@ function createUnitMarker(pos, m){
   var towardText = m.toward ? ' · граница с ' + escapeHtml(m.toward) : '';
   marker.bindPopup('<b>⚔️ Военное присутствие</b><br>' +
     escapeHtml(m.target || '') + towardText +
-    (count ? '<br>Сила: ' + count : '') +
+    (count ? '<br>Сила: ' + escapeHtml(String(count)) : '') +
     (m.label ? '<br>' + escapeHtml(m.label) : ''));
   return marker;
 }
@@ -5951,7 +5956,7 @@ function createBattleMarker(pos, m){
 }
 
 function createFlagMarker(pos, m){
-  var color = m.color || '#d4af37';
+  var color = safeColor(m.color, '#d4af37');
   var icon = L.divIcon({
     html: '<div class="map-marker flag-marker" style="background:' + color + '">' +
           '<span class="unit-icon">🏴</span></div>',
@@ -5989,7 +5994,7 @@ function createCapitalMarker(pos, m){
 
 function createNoteMarker(pos, m){
   var icon = L.divIcon({
-    html: '<div class="map-marker-label" style="color:' + (m.color || '#5a9bd4') + '">' +
+    html: '<div class="map-marker-label" style="color:' + safeColor(m.color, '#5a9bd4') + '">' +
           '📌 ' + escapeHtml(m.label || '') + '</div>',
     className: 'map-marker-wrapper',
     iconSize: [150, 26], iconAnchor: [75, 13]
@@ -6137,26 +6142,54 @@ window.saveSettings = function(){
 window.closeSettings = function(){ document.getElementById('settingsModal').classList.add('hidden'); };
 
 async function fetchAIResponse(promptText){
-  if (!apiConfig.url || !apiConfig.key) throw new Error('API не настроен');
-  // Если указан только базовый адрес (например https://anymodel.org/v1), дописываем /chat/completions
+  if (!apiConfig.url || !apiConfig.key) throw new Error('API не настроен (укажите адрес и ключ в настройках)');
   var url = String(apiConfig.url).trim().replace(/\/+$/, '');
-  if (!/\/(chat\/completions|completions|messages)$/i.test(url)){
+  var anth = /anthropic\.com/i.test(url) || /\/messages$/i.test(url);
+  if (anth){ if (!/\/messages$/i.test(url)) url += '/v1/messages'; }
+  else if (!/\/(chat\/completions|completions)$/i.test(url)){
     url += /\/v\d+(beta)?$/i.test(url) ? '/chat/completions' : '/v1/chat/completions';
   }
-  var r;
-  try {
-    r = await fetch(url, {
-      method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiConfig.key},
-      body: JSON.stringify({ model:apiConfig.model, messages:[{role:'user',content:promptText}], temperature:0.7 })
-    });
-  } catch(e){
-    throw new Error('Не удалось связаться с ' + url + ' (сеть или CORS — сервер должен разрешать запросы из браузера)');
+  var headers = {'Content-Type':'application/json'}, body;
+  if (anth){
+    headers['x-api-key'] = apiConfig.key; headers['anthropic-version'] = '2023-06-01';
+    headers['anthropic-dangerous-direct-browser-access'] = 'true';
+    body = { model: apiConfig.model, max_tokens: 4096, messages:[{role:'user', content: promptText}] };
+  } else {
+    headers['Authorization'] = 'Bearer ' + apiConfig.key;
+    body = { model: apiConfig.model, messages:[{role:'user', content: promptText}], temperature: 0.7 };
   }
-  if (!r.ok){ var t = await r.text(); throw new Error('API '+r.status+': '+t.slice(0,100)); }
-  var d = await r.json();
-  if (!d.choices || !d.choices[0] || !d.choices[0].message) throw new Error('Неверный формат ответа');
-  return d.choices[0].message.content;
+  var human = {401:'неверный API-ключ', 403:'доступ запрещён', 404:'неверный адрес или модель', 429:'превышен лимит запросов'};
+  var lastErr = null;
+  for (var attempt = 0; attempt < 3; attempt++){
+    if (attempt) await new Promise(function(r){ setTimeout(r, 1500 * attempt); });
+    var ctl = new AbortController(), tm = setTimeout(function(){ ctl.abort(); }, 90000), r;
+    try {
+      r = await fetch(url, { method:'POST', headers: headers, body: JSON.stringify(body), signal: ctl.signal });
+    } catch(e){
+      clearTimeout(tm);
+      lastErr = new Error(e && e.name === 'AbortError' ? 'Таймаут: сервер не ответил за 90 с' : 'Не удалось связаться с ' + url + ' (сеть или CORS)');
+      continue; // временная сетевая ошибка — повтор
+    }
+    try {
+      if (!r.ok){
+        var t = ''; try { t = (await r.text()).slice(0, 200); } catch(e){}
+        lastErr = new Error('API ' + r.status + (human[r.status] ? ' — ' + human[r.status] : '') + (t ? ': ' + t : ''));
+        if (r.status === 408 || r.status === 429 || r.status >= 500) continue;
+        throw lastErr;
+      }
+      var d = await r.json();
+      var txt = '';
+      if (anth){
+        if (d && Array.isArray(d.content)) txt = d.content.map(function(c){ return c && c.type === 'text' ? c.text : ''; }).join('');
+      } else if (d && d.choices && d.choices[0] && d.choices[0].message){
+        var c = d.choices[0].message.content;
+        txt = Array.isArray(c) ? c.map(function(x){ return x && x.text || ''; }).join('') : (c || '');
+      } else if (d && d.error){ throw new Error('API: ' + (d.error.message || JSON.stringify(d.error)).slice(0, 200)); }
+      if (!String(txt).trim()) throw new Error('ИИ вернул пустой ответ');
+      return String(txt);
+    } finally { clearTimeout(tm); }
+  }
+  throw lastErr || new Error('Неизвестная ошибка API');
 }
 
 async function hashPass(p, salt){
@@ -6394,7 +6427,7 @@ var Auth = {
     var p1 = document.getElementById('regPass').value;
     var p2 = document.getElementById('regPass2').value;
     if (!nick || nick.length < 3){ this.showError('Ник — минимум 3 символа'); return; }
-    if (p1.length < 4){ this.showError('Пароль — минимум 4 символа'); return; }
+    if (p1.length < 10){ this.showError('Пароль — минимум 10 символов'); return; }
     if (p1 !== p2){ this.showError('Пароли не совпадают'); return; }
     
     this.users = this.users || {};
@@ -6410,14 +6443,20 @@ var Auth = {
       var _hx = Array.from(new Uint8Array(_b)).map(function(x){ return x.toString(16).padStart(2,'0'); }).join('');
       if (_hx !== _RES[_rn]){ this.showError('Неверный код. Ник зарезервирован'); return; }
     }
-    if (this.users[nick]){ this.showError('Ник уже занят'); return; }
-    if (this.guests[nick]){ this.showError('Ник занят гостем'); return; }
+    var _nl = nick.toLowerCase();
+    if (Object.keys(this.users).some(function(k){ return k.toLowerCase() === _nl; })){ this.showError('Ник уже занят'); return; }
+    if (Object.keys(this.guests).some(function(k){ return k.toLowerCase() === _nl; })){ this.showError('Ник занят гостем'); return; }
     var _vc = null;
     if (window.VS_NET){
-      try { _vc = await VS_NET.guardRegister(nick); } catch(e){ _vc = null; }
-      if (_vc && !_vc.ok){ this.showError(_vc.msg); return; }
+      // fail-closed: исключение или неполный ответ проверки останавливают регистрацию
+      try { _vc = await VS_NET.guardRegister(nick); }
+      catch(e){ console.error('[Auth.register] guardRegister', e); this.showError('Не удалось проверить код ника. Регистрация остановлена.'); return; }
+      if (!_vc || _vc.ok !== true){ this.showError((_vc && _vc.msg) || 'Проверка кода ника не пройдена'); return; }
     }
-    this.users[nick] = { pass: await hashPass(p1, nick), hashed: true, created: Date.now() };
+    var _pw;
+    try { _pw = await PAX_pbkdf2New(p1); }
+    catch(e){ console.error('[Auth.register] pbkdf2', e); this.showError(String(e && e.message || 'Не удалось защитить пароль')); return; }
+    this.users[nick] = Object.assign({ hashed: true, created: Date.now() }, _pw);
     if (_vc && _vc.hash){ this.users[nick].vcode = _vc.hash; try { sessionStorage.setItem('vs_code_ok', nick); } catch(e){} }
     this.current = nick; this.isGuest = false; this.friends = [];
     this.save(); this.enterApp();
@@ -6432,7 +6471,12 @@ var Auth = {
     }
     if (!this.users[nick]){ this.showError('Аккаунт «' + nick + '» не найден в этом браузере. Аккаунты хранятся на устройстве — зарегистрируйтесь здесь заново или загрузите резервную копию аккаунтов (кнопка внизу).'); return; }
     var u = this.users[nick];
-    var okp = u.hashed ? (u.pass === await hashPass(p, nick)) : (u.pass === p);
+    var okp;
+    if (u.kdf === 'pbkdf2'){ try { okp = await PAX_pbkdf2Check(p, u); } catch(e){ console.error('[Auth.login] pbkdf2', e); okp = false; } }
+    else {
+      okp = u.hashed ? (u.pass === await hashPass(p, nick)) : (u.pass === p);
+      if (okp) Object.assign(u, await PAX_pbkdf2New(p), { hashed: true }); // тихая миграция старого хеша
+    }
     if (!okp){ this.showError('Неверный пароль'); return; }
     if (u.totp && u.totp.enabled){
       var wrap = document.getElementById('loginCodeWrap'), codeEl = document.getElementById('loginCode');
@@ -6446,13 +6490,14 @@ var Auth = {
       if (res === 'recovery') setTimeout(function(){ toast('Использован резервный код. Осталось: ' + u.totp.recovery.length); }, 300);
     }
     if (window.VS_NET){
-      var _gok = true;
-      try { _gok = await VS_NET.guardLogin(nick, u); } catch(e){ _gok = true; }
-      if (!_gok){ this.showError('Неверный код аккаунта'); return; }
+      var _gok = false;
+      try { _gok = await VS_NET.guardLogin(nick, u); }
+      catch(e){ console.error('[Auth.login] guardLogin', e); _gok = false; this.showError('Не удалось проверить код аккаунта. Вход остановлен.'); return; }
+      if (_gok !== true){ this.showError('Код аккаунта не подтверждён'); return; }
     }
     document.getElementById('loginCodeWrap').style.display = 'none';
     document.getElementById('loginCode').value = '';
-    if (!u.hashed){ u.pass = await hashPass(p, nick); u.hashed = true; }
+    if (!u.hashed && !u.kdf){ u.pass = await hashPass(p, nick); u.hashed = true; }
     this.current = nick; this.isGuest = false;
     try {
       this.friends = JSON.parse(localStorage.getItem('paxai_friends_' + nick) || '[]');
@@ -6530,18 +6575,52 @@ var Net = {
     for (var i = 0; i < 8; i++) code += chars[arr[i] % chars.length];
     return code;
   },
+  // ----- устойчивое подключение к сигнальному серверу PeerJS -----
+  // Паузы (мс) перед повторами, пока комната ещё не создана / пока не подключились к хосту; и перед переподключением после потери связи.
+  _sigDelays: [1500, 3000, 6000], _reconnectDelays: [1000, 2000, 4000, 8000, 15000], _timer: null,
+  // Свой сигнальный сервер (например, при блокировке облачного): localStorage.vs_peer_server = {"host":"...","port":9000,"path":"/","secure":false}
+  peerOptions(){
+    var o = { debug: 0 };
+    try {
+      var c = JSON.parse(localStorage.getItem('vs_peer_server') || 'null');
+      if (c && c.host){ o.host = String(c.host); o.port = Number(c.port) || 443; o.path = c.path || '/'; o.secure = c.secure !== false; if (c.key) o.key = String(c.key); }
+    } catch(e){}
+    return o;
+  },
+  _isSig(t){ return t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed'; },
+  errText(t){
+    if (this._isSig(t)) return 'нет связи с сервером мультиплеера (' + t + '). Проверьте интернет, отключите VPN/блокировщик и попробуйте ещё раз';
+    var m = { 'peer-unavailable': 'комната не найдена', 'unavailable-id': 'код комнаты занят', 'browser-incompatible': 'браузер не поддерживает WebRTC',
+      'ssl-unavailable': 'для мультиплеера нужен HTTPS', 'webrtc': 'ошибка WebRTC', 'disconnected': 'соединение потеряно' };
+    return m[t] || String(t);
+  },
   createRoom(){
     if (Auth.isGuest){ toast('Гостям недоступен мультиплеер'); return; }
     if (typeof Peer === 'undefined'){ toast('PeerJS не загрузился. Проверьте сеть.'); return; }
+    if (this._timer){ toast('Подключение уже идёт'); return; }
     if (this.peer){ toast('Вы уже в комнате'); return; }
+    this._retries = 0;
+    this._hostStart(0);
+  },
+  _hostStart(sig){
     var self = this;
     this.roomCode = this.generateCode();
     var peerId = 'paxai-room-' + this.roomCode;
     var status = document.getElementById('createStatus');
-    status.textContent = 'Подключение...'; status.className = 'lobby-status';
-    var peer = new Peer(peerId, { debug: 0 });
+    status.textContent = sig ? 'Нет связи с сервером, повтор ' + sig + '/' + this._sigDelays.length + '…' : 'Подключение...'; status.className = 'lobby-status';
+    var peer = new Peer(peerId, this.peerOptions());
     this.peer = peer; this.isHost = true; this.hostPeerId = peerId;
+    var opened = false, recTry = 0, recTimer = null;
+    var teardown = function(){
+      clearTimeout(recTimer);
+      try { peer.destroy(); } catch(e){}
+      if (self.peer === peer){ self.peer = null; self.isHost = false; self.roomCode = null; self.hostPeerId = null; }
+    };
     peer.on('open', function(){
+      if (opened){ // повторное «open» после восстановления связи с сервером: лобби не сбрасываем
+        recTry = 0; status.textContent = 'Комната создана ✓'; status.className = 'lobby-status'; return;
+      }
+      opened = true;
       self._retries = 0;
       status.textContent = 'Комната создана ✓';
       document.getElementById('btnCreateRoom').disabled = true;
@@ -6557,19 +6636,34 @@ var Net = {
       conn.on('close', function(){ MP.onPeerClosed(conn); });
       conn.on('error', function(){ MP.onPeerClosed(conn); });
     });
-    // Если потеряна связь с сигнальным сервером — переподключаемся, чтобы новые игроки могли зайти.
-    peer.on('disconnected', function(){ try { if (!peer.destroyed) peer.reconnect(); } catch(e){} });
+    // Связь с сигнальным сервером потеряна уже ПОСЛЕ создания комнаты: переподключаемся с нарастающей паузой, чтобы новые игроки могли зайти.
+    // До создания комнаты повторами управляет обработчик ошибки (иначе reconnect() вызывается для пира без идентификатора).
+    peer.on('disconnected', function(){
+      if (!opened || peer.destroyed || self.peer !== peer) return;
+      status.textContent = 'Связь с сервером потеряна, переподключение…'; status.className = 'lobby-status';
+      var d = self._reconnectDelays[Math.min(recTry, self._reconnectDelays.length - 1)]; recTry++;
+      clearTimeout(recTimer);
+      recTimer = setTimeout(function(){ try { if (!peer.destroyed && peer.disconnected && self.peer === peer) peer.reconnect(); } catch(e){} }, d);
+    });
     peer.on('error', function(err){
-      // Код комнаты уже занят — генерируем новый.
-      if (err.type === 'unavailable-id' && self._retries < 3){
-        self._retries++;
-        try { peer.destroy(); } catch(e){}
-        self.peer = null; self.isHost = false;
-        self.createRoom();
+      if (self.peer !== peer) return; // ошибка устаревшего пира
+      var t = err && err.type;
+      if (opened){
+        if (self._isSig(t)) return; // лобби живёт: P2P-соединения не зависят от сигнального сервера, переподключение ведёт 'disconnected'
+        status.textContent = 'Ошибка: ' + self.errText(t); status.className = 'lobby-status error';
         return;
       }
-      status.textContent = 'Ошибка: ' + err.type;
-      status.className = 'lobby-status error';
+      // Код комнаты уже занят — генерируем новый.
+      if (t === 'unavailable-id' && self._retries < 3){
+        self._retries++; teardown(); self._hostStart(sig); return;
+      }
+      teardown(); // освобождаем состояние: можно сразу нажать «Создать комнату» ещё раз
+      if (self._isSig(t) && sig < self._sigDelays.length){
+        status.textContent = 'Нет связи с сервером, повтор ' + (sig + 1) + '/' + self._sigDelays.length + '…'; status.className = 'lobby-status';
+        self._timer = setTimeout(function(){ self._timer = null; if (!self.peer) self._hostStart(sig + 1); }, self._sigDelays[sig]);
+        return;
+      }
+      status.textContent = 'Не удалось создать комнату: ' + self.errText(t) + '.'; status.className = 'lobby-status error';
     });
   },
   joinRoom(){
@@ -6577,12 +6671,16 @@ var Net = {
     var code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
     if (code.length !== 8){ toast('Код должен быть 8 символов'); return; }
     if (typeof Peer === 'undefined'){ toast('PeerJS не загрузился. Проверьте сеть.'); return; }
+    if (this._timer){ toast('Подключение уже идёт'); return; }
     if (this.peer){ toast('Уже подключены'); return; }
+    this._joinStart(code, 0);
+  },
+  _joinStart(code, sig){
     var self = this, opened = false;
     var status = document.getElementById('joinStatus');
-    status.textContent = 'Подключение...'; status.className = 'lobby-status';
+    status.textContent = sig ? 'Нет связи с сервером, повтор ' + sig + '/' + this._sigDelays.length + '…' : 'Подключение...'; status.className = 'lobby-status';
     this.roomCode = code; this.hostPeerId = 'paxai-room-' + code; this.isHost = false;
-    var peer = new Peer({ debug: 0 });
+    var peer = new Peer(this.peerOptions());
     this.peer = peer;
     peer.on('open', function(){
       var conn = peer.connect(self.hostPeerId, { reliable: true });
@@ -6605,14 +6703,21 @@ var Net = {
       });
     });
     peer.on('error', function(err){
-      status.textContent = 'Ошибка: ' + err.type;
-      status.className = 'lobby-status error';
-      if (err.type === 'peer-unavailable') toast('Комната не найдена');
+      if (self.peer !== peer) return; // ошибка устаревшего пира
+      var t = err && err.type;
+      if (opened && self._isSig(t)) return; // уже соединены напрямую с хостом — сигнальный сервер больше не нужен
+      if (t === 'peer-unavailable') toast('Комната не найдена');
       if (!opened){
         // Чтобы можно было сразу попробовать ещё раз.
         try { peer.destroy(); } catch(e){}
         if (self.peer === peer){ self.peer = null; self.hostConn = null; }
+        if (self._isSig(t) && sig < self._sigDelays.length){
+          status.textContent = 'Нет связи с сервером, повтор ' + (sig + 1) + '/' + self._sigDelays.length + '…'; status.className = 'lobby-status';
+          self._timer = setTimeout(function(){ self._timer = null; if (!self.peer) self._joinStart(code, sig + 1); }, self._sigDelays[sig]);
+          return;
+        }
       }
+      status.textContent = 'Ошибка: ' + self.errText(t) + (self._isSig(t) ? '.' : ''); status.className = 'lobby-status error';
     });
   },
   send(data){
@@ -6636,6 +6741,7 @@ var Net = {
   onMessage(cb){ this.onMessageCallback = cb; },
   leaveRoom(){
     var conns = this.conns, hc = this.hostConn, peer = this.peer;
+    clearTimeout(this._timer); this._timer = null;
     this.peer = null; this.conns = {}; this.hostConn = null;
     this.isHost = false; this.roomCode = null; this._retries = 0;
     Object.keys(conns).forEach(function(k){ try { conns[k].close(); } catch(e){} });
@@ -7362,6 +7468,7 @@ var MP = {
   handleTurnSubmit(data, conn){
     var pid = conn.peer, p = this.lobbyPlayers[pid];
     if (!p || !this.started || this._processing) return;
+    if (this.pendingActions[pid]) return; // FIX: повторная отправка в тот же ход игнорируется
     var action = String(data.action || '').trim().slice(0, 4500);
     if (!action) return;
     this.pendingActions[pid] = {
@@ -7396,12 +7503,14 @@ var MP = {
     var pend = {};
     ids.forEach(function(pid){ pend[pid] = self.pendingActions[pid]; });
     var actionsText = ids.map(function(pid){ return '- ' + pend[pid].nickname + ': "' + pend[pid].action + '"'; }).join('\n');
-    var maxY = hostJump ? hostJump.years : 0, maxM = hostJump ? hostJump.months : 0;
+    // FIX: промежутки сравниваются в месяцах (раньше годы и месяцы максимизировались независимо)
+    var totalM = hostJump ? ((hostJump.years || 0) * 12 + (hostJump.months || 0)) : 0;
     ids.forEach(function(pid){
-      if ((pend[pid].years || 0) > maxY) maxY = pend[pid].years;
-      if ((pend[pid].months || 0) > maxM) maxM = pend[pid].months;
+      var tm = (pend[pid].years || 0) * 12 + (pend[pid].months || 0);
+      if (tm > totalM) totalM = tm;
     });
-    if (maxY * 12 + maxM <= 0){ maxY = 1; maxM = 0; }
+    if (totalM <= 0) totalM = 12;
+    var maxY = Math.floor(totalM / 12), maxM = totalM % 12;
     var oldDate = G.date, newDate = addMonths(oldDate, maxY * 12 + maxM), jumpText = formatTimeJump(maxY, maxM);
     var prompt = G.mpMode === 'individual'
       ? buildMultiplayerIndividualPrompt(pend, oldDate, newDate, jumpText)
@@ -8166,6 +8275,8 @@ function parseResponse(text){
 }
 
 function applyResponseDataInternal(res){
+  res = PAX_gateAIResponse(res);
+  if (!res) return;
   applyResponseDataCore(res);
   turnBackup = null;
 }
@@ -8205,24 +8316,7 @@ function applyResponseDataCore(res){
       var regionKey = String(t.region).trim();
       var enRegion = findCanonicalName(regionKey);
       
-      // Устанавливаем владельца под всеми возможными ключами
-      G.countryOwners[regionKey] = t.owner;
-      if (!G.occupied) G.occupied = {};
-      G.occupied[enOf(regionKey)] = t.owner;
-      G.countryOwners[regionKey.toLowerCase()] = t.owner;
-      if (enRegion) {
-        G.countryOwners[enRegion] = t.owner;
-        G.countryOwners[enRegion.toLowerCase()] = t.owner;
-      }
-      // На случай если enRegion не сработал, но есть в RU_NAMES
-      var ruCheck = RU_NAMES[regionKey];
-      if (ruCheck) G.countryOwners[ruCheck] = t.owner;
-      
-      var found = false;
-      for (var j = 0; j < G.regions.length; j++){
-        if (G.regions[j].name === regionKey){ G.regions[j].owner = t.owner; found = true; break; }
-      }
-      if (!found) G.regions.push({ name: regionKey, owner: t.owner });
+      PAX_setTerritoryOwner(regionKey, t.owner);
       
       var hasFlag = false;
       if (Array.isArray(res.map_markers)) {
@@ -9671,7 +9765,7 @@ window.goToLobby = function(){
 };
 
 window.goBackToSetup = function(){
-  if (Net.peer) Net.leaveRoom();
+  if (Net.peer || Net._timer) Net.leaveRoom();
   MP.resetLobbyUI();
   document.getElementById('lobbyScreen').classList.remove('active');
   document.getElementById('setup').classList.add('active');
@@ -10355,7 +10449,7 @@ function paxShowHistoricalMapNote(scenario){
   var messages = {
     '1914':'1914 · Историческая реконструкция; колониальные владения показаны по данным карты.',
     '1936':'1936 · Реконструкция: карта 1938 года с восстановленной отдельной Австрией. Часть границ может отличаться от точного среза 1936 года.',
-    '1945':'1945 · Германия показана четырьмя зонами оккупации. Берлин отмечен отдельно; его четыре сектора не выделены отдельными полигонами в наборе данных.',
+    '1945':(window.PAX_ZONES_CONFIRMED?'1945 · Германия показана четырьмя зонами оккупации. Берлин отмечен отдельно; его четыре сектора не выделены отдельными полигонами в наборе данных.':'⚠ 1945 · Зоны оккупации Германии не подтверждены данными карты.'),
     '2024':'2024 · Зафиксированный выпуск Natural Earth 5.1.2; спорные территории зависят от принятой картографической методики.'
   };
   note.textContent = (scenario === '2024' && window.paxMap2024Note) ? window.paxMap2024Note() : (messages[scenario] || '');
@@ -10381,7 +10475,7 @@ tryLoadMap = function(scenario){
   function loadData(){
     Promise.all([
       fetch(SCENARIO_MAPS['1936']).then(function(r){ if(!r.ok) throw new Error('1938 map HTTP '+r.status); return r.json(); }),
-      fetch(SCENARIO_MAPS['1945']).then(function(r){ if(!r.ok) throw new Error('1945 map HTTP '+r.status); return r.json(); })
+      fetch(SCENARIO_MAPS['1936'].replace('world_1938','world_1930')).then(function(r){ if(!r.ok) throw new Error('1930 map HTTP '+r.status); return r.json(); })
     ]).then(function(all){
       var base=all[0], postwar=all[1];
       if (!base || !Array.isArray(base.features) || !postwar || !Array.isArray(postwar.features)) throw new Error('Invalid historical GeoJSON');
@@ -10397,6 +10491,16 @@ tryLoadMap = function(scenario){
       });
       var existing = base.features.findIndex(function(f){ return String((f.properties||{}).NAME||'').toLowerCase()==='austria'; });
       if (existing >= 0) base.features.splice(existing,1);
+      // Эфиопия: в марте 1936 ещё независима (итальянская аннексия — май 1936); в срезе 1938 она «Ethiopia (Italy)»
+      for (var ei=0; ei<postwar.features.length; ei++){
+        if (String((postwar.features[ei].properties||{}).NAME||'')==='Ethiopia'){
+          var bi = base.features.findIndex(function(f){ return String((f.properties||{}).NAME||'')==='Ethiopia (Italy)'; });
+          var eth = JSON.parse(JSON.stringify(postwar.features[ei]));
+          eth.properties = Object.assign({}, eth.properties, {PAX_HISTORICAL_OVERLAY:'Ethiopia independent in 1936-03'});
+          if (bi >= 0) base.features.splice(bi,1);
+          base.features.push(eth); break;
+        }
+      }
       // Add last so Austria is drawn above the larger 1938 Germany polygon.
       base.features.push(austria);
       initMap(base);
@@ -10759,32 +10863,50 @@ function install(fc,scen){
     var n=document.getElementById('paxHistoricalMapNote');
     var t={'1914':'1914-06 · Границы CShapes 2.0 (ETH Zürich) на 15 июня 1914, включая колонии.',
            '1936':'1936-03 · Границы CShapes 2.0 на 15 марта 1936 (Австрия независима, Рейнская зона уже в составе Германии).',
-           '1945':'1945-09 · CShapes 2.0 на сентябрь 1945; Германия — четыре оккупационные зоны (из набора historical-basemaps).',
+           '1945':(window.PAX_ZONES_CONFIRMED?'1945-09 · CShapes 2.0 на сентябрь 1945; Германия — четыре оккупационные зоны (подтверждены по данным historical-basemaps).':'⚠ 1945-09 · Зоны оккупации Германии НЕ подтверждены — карта не является корректной.'),
            '2024':(window.paxMap2024Note?window.paxMap2024Note():'2024 · Natural Earth 10m (детальный) v5.1.2.')};
     if(n&&t[scen])n.textContent=t[scen];
   }
   setTimeout(function(){try{map.invalidateSize(true);}catch(e){}},250);
 }
+var PAX_GERMAN_ZONES=['Germany (USA)','Germany (UK)','Germany (France)','Germany (Soviet)'];
+function paxPickGermanZones(json){
+  var out={found:[],missing:[],features:[]};
+  var feats=json&&Array.isArray(json.features)?json.features:[];
+  function okGeom(g){
+    if(!g||(g.type!=='Polygon'&&g.type!=='MultiPolygon')||!Array.isArray(g.coordinates)||!g.coordinates.length)return false;
+    var rings=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+    return rings.some(function(p){return Array.isArray(p)&&Array.isArray(p[0])&&p[0].length>=4;});
+  }
+  PAX_GERMAN_ZONES.forEach(function(z){
+    var f=feats.filter(function(x){return x&&String((x.properties||{}).NAME||'').trim()===z&&okGeom(x.geometry);})[0];
+    if(f){out.found.push(z);out.features.push(f);}else out.missing.push(z);
+  });
+  return out;
+}
 function loadHistoric(scen){
+  window.PAX_ZONES_CONFIRMED=false;
   status('Загрузка точных границ '+scen+' (CShapes 2.0, файл большой — подождите)…');
   var cs=cache?Promise.resolve(cache):getJson(CSHAPES_URL).then(function(j){cache=j;return j;});
-  var extra=(scen==='1945')?getJson(SCENARIO_MAPS['1945']).catch(function(){return null;}):Promise.resolve(null);
+  var extra=(scen==='1945')?getJson(SCENARIO_MAPS['1945']):Promise.resolve(null);
   Promise.all([cs,extra]).then(function(r){
     var feats=sliceAt(r[0],scen);
     if(!feats.length)throw new Error('CShapes: нет полигонов на дату '+scen);
-    if(scen==='1945'&&r[1]){
-      // В CShapes Германии 1945 нет/она единая — подставляем зоны оккупации.
+    if(scen==='1945'){
+      // зоны подтверждаются по реальным полигонам; иначе карта НЕ устанавливается
+      var zp=paxPickGermanZones(r[1]);
+      if(zp.found.length!==4)throw new Error('зоны оккупации Германии подтверждены не полностью: '+zp.found.length+' из 4'+(zp.missing.length?' (нет: '+zp.missing.join(', ')+')':''));
       feats=feats.filter(function(f){return !/^Germany$|^East Germany$|^West Germany$/.test(f.properties.NAME);});
-      r[1].features.forEach(function(f){
-        var n=String((f.properties||{}).NAME||'');
-        if(/^Germany \(|^Saar/.test(n))feats.push(f);
-      });
+      zp.features.forEach(function(f){feats.push(f);});
+      (r[1].features||[]).forEach(function(f){if(/^Saar/.test(String((f.properties||{}).NAME||'')))feats.push(f);});
+      window.PAX_ZONES_CONFIRMED=true;
     }
     withLeaflet(function(){canvasMode();install({type:'FeatureCollection',features:feats},scen);},
       function(){throw new Error('Leaflet');});
   }).catch(function(e){
     console.error('[PAX precise map]',e);
-    status('Точные границы не загрузились ('+escapeHtml(e.message||e)+'). Возможна блокировка CORS у icr.ethz.ch.<br>'+
+    window.PAX_ZONES_CONFIRMED=false;
+    status('Точные границы не загрузились ('+escapeHtml(e.message||e)+'). Возможна блокировка CORS у icr.ethz.ch или недоступен набор зон 1945.<br>'+
       '<button class="primary" style="margin:8px" id="pax-pm-retry">Повторить</button> '+
       '<button style="margin:8px" id="pax-pm-old">Старая карта</button>',true);
     var b=document.getElementById('pax-pm-retry');if(b)b.onclick=function(){loadHistoric(scen);};
@@ -10817,7 +10939,7 @@ var BORDER_RULES={
   '1945':{
     must:['USSR','France','Italy','Poland','Czechoslovakia','Austria','Hungary','Yugoslavia','Japan',['Rumania','Romania']],
     forbid:['German Empire','Austria-Hungary','Russian Empire','Ottoman Empire','Israel','Estonia','Latvia','Lithuania','Germany','West Germany','East Germany','Bangladesh'],
-    zones:3,minDependents:3},
+    zones:['Germany (USA)','Germany (UK)','Germany (France)','Germany (Soviet)'],minDependents:3},
   '2024':{
     must:['Ukraine','Russia','Germany','France','United Kingdom','China','India','Japan','Brazil','Poland',['Turkey','Türkiye']],
     forbid:['USSR','Czechoslovakia','Yugoslavia','German Empire','Russian Empire','Ottoman Empire','East Germany','West Germany','Austria-Hungary']}
@@ -10847,9 +10969,9 @@ window.PAX_BORDERS={
     var missing=[],extra=[];
     rule.must.forEach(function(m){var alts=Array.isArray(m)?m:[m];if(!alts.some(function(a){return set[a];}))missing.push(alts.join(' / '));});
     (rule.forbid||[]).forEach(function(f){if(set[f])extra.push(f);});
-    if(rule.zones&&bordersLive(scen)){
-      var z=names.filter(function(n){return /^Germany \(/.test(n);}).length;
-      if(z<rule.zones)missing.push('зоны оккупации Германии (найдено '+z+' из '+rule.zones+')');
+    if(rule.zones){
+      if(!bordersLive(scen)) missing.push('зоны оккупации Германии не проверены: карта сценария не загружена');
+      else rule.zones.forEach(function(zn){ if(!set[zn]) missing.push('зона оккупации «'+zn+'» отсутствует'); });
     }
     return {missing:missing,extra:extra,total:names.length,live:bordersLive(scen)};
   },
@@ -13409,7 +13531,7 @@ function advice(p){var g=G.gov,m=g.mil,x=g.x,s=G.stats,rel=G.relations[p.target]
  return'Шансы '+k+'%'+(w.length?' · риски: '+w.join(', '):' · серьёзных рисков нет')}
 function draw(){var el=$('wpBody');if(!el||$('wpModal').classList.contains('hidden'))return;var P=plans();if(!P){el.innerHTML='<div class="gv-c">Начните игру</div>';return}
  var ar=G.gov.x.ar,rel=Object.keys(G.relations||{});
- el.innerHTML='<div class="gv-c" style="font-size:12px;color:var(--dim)">⚔️ Военный министр готовит планы. Наступление рисуется красной стрелкой, оборона — синей зоной. Армии наступательного плана автоматически выдвигаются к границе цели.</div>'+
+ el.innerHTML='<div class="gv-c" style="font-size:12px;color:var(--dim)">⚔️ Военный министр готовит планы. Наступление: обведите линией территорию, которую нужно захватить — армии пойдут вдоль контура. Оборона — синяя зона. Армии наступательного плана автоматически выдвигаются к границе цели.</div>'+
  (P.length?P.map(function(p,i){return'<div class="gv-c"><div class="gv-r" style="border:none"><b>'+(p.type==='off'?'🗡 Наступление':'🛡 Оборона')+' · '+p.target+'</b><button class="danger" data-wd="'+i+'" style="padding:4px 9px">✕</button></div><div style="font-size:12px;color:var(--dim)">'+(p.note?p.note+'<br>':'')+(p.geoText?'🗺 '+p.geoText+'<br>':'')+'Армии: '+(p.arm.map(function(a){return ar[a].n}).join(', ')||'не назначены')+'</div><div style="font-size:12px;margin-top:6px">🎩 Министр: '+advice(p)+'</div></div>'}).join(''):'<div class="gv-c">Планов пока нет</div>')+
  '<div class="gv-c"><h4>Новый план</h4><div class="gv-r"><span>Тип</span><select id="wpT"><option value="off">🗡 Наступление</option><option value="def">🛡 Оборона</option></select></div>'+
  '<div class="gv-r"><span>Цель / регион</span><span style="display:flex;gap:6px"><input id="wpG" list="wpL" style="width:150px" placeholder="Страна"><button id="wpPick" style="padding:5px 9px">🎯 На карте</button></span></div><div class="gv-r"><span>Стратегия</span><span><button id="wpStrat" style="padding:5px 9px">🗺 Стратегическая карта</button></span></div><div id="wpGeoInfo" style="font-size:12px;color:var(--dim);margin:2px 0 6px">'+geoInfo()+'</div><datalist id="wpL">'+rel.map(function(r){return'<option value="'+r+'">'}).join('')+'</datalist>'+
@@ -13437,7 +13559,18 @@ var _h=buildHistory;buildHistory=function(){var t=_h.apply(this,arguments),P=G&&
 function vis(){var s=$('secret-role-select'),b=$('btn-wplans');if(!s)return;if(!b){b=document.createElement('button');b.id='btn-wplans';b.textContent='📋 Планы войны';b.style.cssText='width:100%;margin-top:6px;display:none';b.onclick=open;s.parentNode.insertBefore(b,s.nextSibling);s.addEventListener('change',vis)}b.style.display=s.value==='military'?'block':'none'}
 var h=document.querySelector('.header-actions');if(h){var hb=document.createElement('button');hb.title='Планы войны';hb.textContent='📋';hb.onclick=open;h.insertBefore(hb,h.firstChild)}
 /* ===== Стратегическая карта: точная отметка, где наступать и где обороняться ===== */
-var ST={mode:'off',axes:[],lines:[],cur:null,curLine:[],cx:0,cy:0,w:360,cache:null,form:null,pending:null};
+var ST={mode:'off',pen:true,stroke:null,axes:[],lines:[],cur:null,curLine:[],cx:0,cy:0,w:360,cache:null,form:null,pending:null};
+/* ---- нарисованные маршруты наступления: ломаная [[lat,lng],...] ---- */
+window.PAX_PATH={
+ pts:function(a){return a&&a.path&&a.path.length>1?a.path:[a.from,a.to]},
+ capText:function(a){var r=((a&&a.regions)||[]).filter(function(x){return!x.own});return r.map(function(x){return x.n+' ~'+Math.round(x.k*100)+'%'}).join(', ')},
+ tail:function(p){var e=p[p.length-1],q=p[0],i;for(i=p.length-2;i>=0;i--){q=p[i];if(Math.hypot(e[0]-q[0],e[1]-q[1])>=.25)break}return q},
+ seg:function(p){var s=[],t=0,i,d;for(i=0;i<p.length-1;i++){d=Math.hypot(p[i+1][0]-p[i][0],(p[i+1][1]-p[i][1])*Math.cos((p[i][0]+p[i+1][0])*Math.PI/360));s.push(d);t+=d}return{s:s,t:t}},
+ at:function(p,k){var g=this.seg(p),i,r,f;if(!g.t)return p[0];r=Math.max(0,Math.min(1,k))*g.t;
+  for(i=0;i<g.s.length;i++){if(r<=g.s[i]||i===g.s.length-1){f=g.s[i]?Math.min(1,r/g.s[i]):0;return[p[i][0]+(p[i+1][0]-p[i][0])*f,p[i][1]+(p[i+1][1]-p[i][1])*f]}r-=g.s[i]}return p[p.length-1]},
+ upto:function(p,k){var g=this.seg(p),i,r,f,o=[p[0]];if(!g.t)return[p[0],p[0]];r=Math.max(.001,Math.min(1,k))*g.t;
+  for(i=0;i<g.s.length;i++){if(r<=g.s[i]){f=g.s[i]?r/g.s[i]:0;o.push([p[i][0]+(p[i+1][0]-p[i][0])*f,p[i][1]+(p[i+1][1]-p[i][1])*f]);return o}o.push(p[i+1]);r-=g.s[i]}return o}
+};
 function mY(lat){lat=Math.max(-84,Math.min(84,lat));return -(180/Math.PI)*Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))}
 function iY(y){return (360/Math.PI)*Math.atan(Math.exp(-y*Math.PI/180))-90}
 function fmtC(c){return Math.abs(c[0]).toFixed(0)+(c[0]>=0?'°с.ш. ':'°ю.ш. ')+Math.abs(c[1]).toFixed(0)+(c[1]>=0?'°в.д.':'°з.д.')}
@@ -13448,11 +13581,11 @@ function regionAt(lat,lng){var hit=null;
  return hit}
 function stItems(){if(ST.cache&&ST.cache.layer===geoLayer)return ST.cache.items;var items=[];
  geoLayer.eachLayer(function(l){var f=l.feature;if(!f||!f.geometry)return;var pr=f.properties||{};if(pr.PAX_OVERLAY)return;var g=f.geometry,
-  polys=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[],d='';
-  polys.forEach(function(poly){poly.forEach(function(ring){var n=ring.length,step=Math.max(1,Math.ceil(n/260)),s='',i,c;
-   for(i=0;i<n;i+=step){c=ring[i];s+=(s?'L':'M')+c[0].toFixed(2)+' '+mY(c[1]).toFixed(2)}
-   if(n>1&&(n-1)%step){c=ring[n-1];s+='L'+c[0].toFixed(2)+' '+mY(c[1]).toFixed(2)}d+=s+'Z'})});
-  var en=String(pr.NAME||pr.name||pr.NAME_EN||pr.admin||pr.ADMIN||'').trim();items.push({d:d,f:f,en:en})});
+  polys=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[],rings=[],bb=[1e9,1e9,-1e9,-1e9];
+  polys.forEach(function(poly){poly.forEach(function(ring){var n=ring.length,xs=new Float64Array(n),ys=new Float64Array(n),rb=[1e9,1e9,-1e9,-1e9],i,x,y;
+   for(i=0;i<n;i++){x=ring[i][0];y=mY(ring[i][1]);xs[i]=x;ys[i]=y;if(x<rb[0])rb[0]=x;if(y<rb[1])rb[1]=y;if(x>rb[2])rb[2]=x;if(y>rb[3])rb[3]=y}
+   if(n<3)return;rings.push({x:xs,y:ys,bb:rb});if(rb[0]<bb[0])bb[0]=rb[0];if(rb[1]<bb[1])bb[1]=rb[1];if(rb[2]>bb[2])bb[2]=rb[2];if(rb[3]>bb[3])bb[3]=rb[3]})});
+  var en=String(pr.NAME||pr.name||pr.NAME_EN||pr.admin||pr.ADMIN||'').trim();items.push({f:f,en:en,rings:rings,bb:bb})});
  ST.cache={layer:geoLayer,items:items};return items}
 function stCss(){if($('wpStratCss'))return;var c=document.createElement('style');c.id='wpStratCss';
  c.textContent='#wpStratModal{position:fixed;inset:0;z-index:3000;display:flex;flex-direction:column;background:#070d1a;color:#e8eaf2;font-family:var(--sans,system-ui,sans-serif)}#wpStratModal.hidden{display:none}'+
@@ -13462,21 +13595,22 @@ function stCss(){if($('wpStratCss'))return;var c=document.createElement('style')
  '.st-bar button.primary{background:#d4af37;color:#1a1304;border-color:#d4af37}.st-bar .sp{flex:1}'+
  '#stHint{padding:6px 12px;font-size:12px;color:#aab4cc;background:rgba(13,19,31,.85)}'+
  '#stWrap{position:relative;flex:1;min-height:0;touch-action:none;background:radial-gradient(ellipse at 50% 40%,#21486f 0%,#153357 40%,#0b1c38 80%,#070f22 100%)}#stSvg{width:100%;height:100%;display:block;cursor:crosshair;user-select:none}'+
+ '#stCap{position:absolute;left:10px;top:48px;max-width:min(380px,75%);padding:6px 10px;border-radius:9px;background:rgba(13,19,31,.9);border:1px solid rgba(255,216,74,.4);font-size:12px;line-height:1.55;display:none;pointer-events:none}'+
  '#stRead{position:absolute;left:10px;top:10px;padding:5px 10px;border-radius:9px;background:rgba(13,19,31,.88);border:1px solid rgba(255,255,255,.1);font-size:12px;pointer-events:none}'+
  '.st-foot{display:flex;gap:8px;align-items:center;padding:8px 10px;background:rgba(13,19,31,.96);border-top:1px solid rgba(255,255,255,.08)}.st-foot label{font-size:12px;color:#aab4cc;display:flex;gap:6px;align-items:center}';
  document.head.appendChild(c)}
 function stEnsure(){var m=$('wpStratModal');if(m)return m;stCss();m=document.createElement('div');m.id='wpStratModal';m.className='hidden';
  m.innerHTML='<div class="st-bar"><b id="stTitle">🗺 Стратегическая карта</b><span class="sp"></span>'+
-  '<button data-m="off">🗡 Наступление</button><button data-m="def">🛡 Оборона</button>'+
+  '<button data-m="off">🗡 Наступление</button><button data-m="def">🛡 Оборона</button><button data-a="pen">✏️ Рисовать</button>'+
   '<button data-a="undo">↶ Отменить</button><button data-a="clear">🗑 Очистить</button><button data-a="line">➕ Новый рубеж</button>'+
   '<button data-a="zi">＋</button><button data-a="zo">－</button><button data-a="world">🌍</button><button data-a="me">📍 Моя страна</button></div>'+
-  '<div id="stHint"></div><div id="stWrap"><svg id="stSvg" xmlns="http://www.w3.org/2000/svg"><g id="stMap"></g><g id="stOv"></g></svg><div id="stRead">Наведите или коснитесь карты</div></div>'+
+  '<div id="stHint"></div><div id="stWrap"><svg id="stSvg" xmlns="http://www.w3.org/2000/svg"><g id="stMap"></g><g id="stOv"></g></svg><div id="stRead">Наведите или коснитесь карты</div><div id="stCap"></div></div>'+
   '<div class="st-foot"><label id="stRadW">Радиус зоны <input type="range" id="stRad" min="80" max="700" step="10" value="250" style="width:130px"> <b id="stRadV">250 км</b></label><span class="sp" style="flex:1"></span>'+
   '<button class="st-bar-btn" data-a="cancel" style="padding:8px 14px;border-radius:9px">Отмена</button><button class="primary" data-a="apply" style="padding:8px 16px;border-radius:9px;border:none;background:#d4af37;color:#1a1304;font-weight:700;cursor:pointer">✔ Применить к плану</button></div>';
  document.body.appendChild(m);stBind(m);return m}
 function stSetVB(){var wr=$('stWrap'),svg=$('stSvg');if(!wr||!svg)return;var cw=wr.clientWidth||800,ch=wr.clientHeight||500,asp=ch/cw;
  ST.w=Math.max(6,Math.min(380,ST.w));var h=ST.w*asp;ST.cx=Math.max(-190,Math.min(190,ST.cx));ST.cy=Math.max(-170,Math.min(170,ST.cy));
- svg.setAttribute('viewBox',(ST.cx-ST.w/2)+' '+(ST.cy-h/2)+' '+ST.w+' '+h)}
+ svg.setAttribute('viewBox',(ST.cx-ST.w/2)+' '+(ST.cy-h/2)+' '+ST.w+' '+h);stLodCheck()}
 function stPt(ev){var svg=$('stSvg'),p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;var q=p.matrixTransform(svg.getScreenCTM().inverse());return{x:q.x,y:q.y}}
 function stLL(q){return[iY(q.y),q.x]}
 function stZoom(f,q){var q0=q||{x:ST.cx,y:ST.cy};ST.cx=q0.x-(q0.x-ST.cx)*f;ST.cy=q0.y-(q0.y-ST.cy)*f;ST.w*=f;stSetVB();stOv()}
@@ -13487,7 +13621,20 @@ function stOv(){var g=$('stOv');if(!g)return;var sz=ST.w/170,h='',i;
   return'<line x1="'+x1+'" y1="'+y1+'" x2="'+bx+'" y2="'+by+'" stroke="'+col+'" stroke-width="4" stroke-dasharray="10 6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'+
    '<polygon points="'+x2+','+y2+' '+(bx-W*Math.sin(t))+','+(by+W*Math.cos(t))+' '+(bx+W*Math.sin(t))+','+(by-W*Math.cos(t))+'" fill="'+col+'" stroke="#2a0a0a" stroke-width="1" vector-effect="non-scaling-stroke"/>'+
    '<circle cx="'+x1+'" cy="'+y1+'" r="'+sz*1.5+'" fill="#fff" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/><text x="'+x1+'" y="'+(y1+sz*0.55)+'" font-size="'+sz*1.6+'" text-anchor="middle" fill="#7a1010" font-weight="700">'+n+'</text>'}
- ST.axes.forEach(function(a,k){h+=arrow(a.from,a.to,'#ff5a5a',k+1)});
+ function parrow(path,col,n){var P=path.map(function(p){return[p[1],mY(p[0])]}),m=P.length,e=P[m-1],L=sz*2.8,W=sz*1.3,q=P[0],j;
+  for(j=m-2;j>=0;j--){q=P[j];if(Math.hypot(e[0]-q[0],e[1]-q[1])>=L*.8)break}
+  var t=Math.atan2(e[1]-q[1],e[0]-q[0]),bx=e[0]-L*Math.cos(t),by=e[1]-L*Math.sin(t),
+   d=P.map(function(p,k){return(k?'L':'M')+p[0]+' '+p[1]}).join('');
+  return'<path d="'+d+'" fill="none" stroke="'+col+'" stroke-opacity=".28" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'+
+   '<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'+
+   '<polygon points="'+e[0]+','+e[1]+' '+(bx-W*Math.sin(t))+','+(by+W*Math.cos(t))+' '+(bx+W*Math.sin(t))+','+(by-W*Math.cos(t))+'" fill="'+col+'" stroke="#2a0a0a" stroke-width="1" vector-effect="non-scaling-stroke"/>'+
+   '<circle cx="'+P[0][0]+'" cy="'+P[0][1]+'" r="'+sz*1.5+'" fill="#fff" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/><text x="'+P[0][0]+'" y="'+(P[0][1]+sz*0.55)+'" font-size="'+sz*1.6+'" text-anchor="middle" fill="#7a1010" font-weight="700">'+n+'</text>'}
+ function parea(path,n){var P=path.map(function(p){return[p[1],mY(p[0])]}),d=P.map(function(p,k){return(k?'L':'M')+p[0]+' '+p[1]}).join('')+'Z';
+  return'<path d="'+d+'" fill="rgba(224,82,82,.28)" stroke="rgba(255,216,74,.3)" stroke-width="14" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'+
+   '<path d="'+d+'" fill="none" stroke="#ffd84a" stroke-width="3.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'+
+   '<circle cx="'+P[0][0]+'" cy="'+P[0][1]+'" r="'+sz*1.5+'" fill="#fff" stroke="#ffd84a" stroke-width="2" vector-effect="non-scaling-stroke"/><text x="'+P[0][0]+'" y="'+(P[0][1]+sz*0.55)+'" font-size="'+sz*1.6+'" text-anchor="middle" fill="#7a1010" font-weight="700">'+n+'</text>'}
+ ST.axes.forEach(function(a,k){h+=(a.path&&a.closed)?parea(a.path,k+1):(a.path&&a.path.length>1)?parrow(a.path,'#ff5a5a',k+1):arrow(a.from,a.to,'#ff5a5a',k+1)});
+ if(ST.stroke&&ST.stroke.length>1)h+='<path d="'+ST.stroke.map(function(p,j){return(j?'L':'M')+p[1]+' '+mY(p[0])}).join('')+'" fill="rgba(255,216,74,.14)" stroke="#ffd84a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
  if(ST.cur)h+='<circle cx="'+ST.cur[1]+'" cy="'+mY(ST.cur[0])+'" r="'+sz*1.8+'" fill="rgba(255,90,90,.35)" stroke="#ff5a5a" stroke-width="2" vector-effect="non-scaling-stroke"/>';
  function line(pts,r,live){var col=live?'#9fd0ff':'#5a9bd4',s='';
   if(pts.length===1){var cr=(r/111.32)/Math.max(.15,Math.cos(pts[0][0]*Math.PI/180));
@@ -13498,14 +13645,28 @@ function stOv(){var g=$('stOv');if(!g)return;var sz=ST.w/170,h='',i;
   pts.forEach(function(p){s+='<circle cx="'+p[1]+'" cy="'+mY(p[0])+'" r="'+sz*1.2+'" fill="'+col+'" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'});return s}
  ST.lines.forEach(function(l){h+=line(l.pts,l.r,false)});if(ST.curLine.length)h+=line(ST.curLine,+$('stRad').value,true);
  g.innerHTML=h}
-function stRedrawMap(){var m=$('stMap'),h='';stItems().forEach(function(it){var st={};try{st=featureStyle(it.f)||{}}catch(e){}
-  var me=st.color==='#f3d57e';h+='<path d="'+it.d+'" fill="'+(st.fillColor||'#3a4a66')+'" fill-opacity="'+(st.fillOpacity||.9)+'" stroke="'+(me?'#f3d57e':'rgba(8,13,28,.85)')+'" stroke-width="'+(me?1.6:.7)+'" vector-effect="non-scaling-stroke" stroke-linejoin="round" data-n="'+it.en.replace(/"/g,'')+'"/>'});
- m.innerHTML=h}
-function stHint(){var el=$('stHint');$('stRadW').style.display=ST.mode==='def'?'flex':'none';
+/* Детализация зависит от масштаба: вершины ближе ~0.6 px не рисуются, поэтому у соседей границы совпадают с точностью до пикселя */
+function stView(){var wr=$('stWrap'),cw=(wr&&wr.clientWidth)||800,ch=(wr&&wr.clientHeight)||500,h=ST.w*ch/cw;return{x0:ST.cx-ST.w/2,y0:ST.cy-h/2,x1:ST.cx+ST.w/2,y1:ST.cy+h/2,w:ST.w,u:ST.w/cw}}
+function stLodCheck(){var rv=ST.rv,v;if(!rv||!$('stMap'))return;v=stView();
+ if(v.x0<rv.x0||v.x1>rv.x1||v.y0<rv.y0||v.y1>rv.y1||v.w/rv.w>1.5||v.w/rv.w<.65){clearTimeout(ST.lodT);
+  ST.lodT=setTimeout(function(){var m=$('wpStratModal');if(m&&!m.classList.contains('hidden'))stRedrawMap()},50)}}
+function stPathD(it,t2,c){var d='';
+ it.rings.forEach(function(r){var n=r.x.length,i,x,y,lx=0,ly=0,k=0,s='';
+  if(r.bb[2]<c.x0||r.bb[0]>c.x1||r.bb[3]<c.y0||r.bb[1]>c.y1)return;
+  for(i=0;i<n;i++){x=r.x[i];y=r.y[i];if(i===0||i===n-1||(x-lx)*(x-lx)+(y-ly)*(y-ly)>=t2){s+=(k?'L':'M')+x.toFixed(4)+' '+y.toFixed(4);k++;lx=x;ly=y}}
+  if(k>=3)d+=s+'Z'});return d}
+function stRedrawMap(){var m=$('stMap');if(!m)return;var v=stView(),mx=v.x1-v.x0,my=v.y1-v.y0,
+  c={x0:v.x0-mx*.75,x1:v.x1+mx*.75,y0:v.y0-my*.75,y1:v.y1+my*.75,w:v.w},tol=Math.max(v.u*.6,.0004),t2=tol*tol,h='';
+ stItems().forEach(function(it){var b=it.bb;if(b[2]<c.x0||b[0]>c.x1||b[3]<c.y0||b[1]>c.y1)return;var d=stPathD(it,t2,c);if(!d)return;
+  var st={};try{st=featureStyle(it.f)||{}}catch(e){}var me=st.color==='#f3d57e';
+  h+='<path d="'+d+'" fill="'+(st.fillColor||'#3a4a66')+'" fill-opacity="'+(st.fillOpacity||.9)+'" stroke="'+(me?'#f3d57e':'rgba(8,13,28,.85)')+'" stroke-width="'+(me?1.6:.7)+'" vector-effect="non-scaling-stroke" stroke-linejoin="round" data-n="'+it.en.replace(/"/g,'')+'"/>'});
+ m.innerHTML=h;ST.rv=c}
+function stHint(){var el=$('stHint');stCap();var pb=document.querySelector('#wpStratModal [data-a="pen"]');
+ if(pb){pb.style.display=ST.mode==='off'?'':'none';pb.classList.toggle('on',!!ST.pen);pb.textContent=ST.pen?'✏️ Рисую контур':'✋ Двигаю карту'}$('stRadW').style.display=ST.mode==='def'?'flex':'none';
  [].forEach.call(document.querySelectorAll('#wpStratModal [data-m]'),function(b){b.classList.toggle('on',b.dataset.m===ST.mode)});
  document.querySelector('#wpStratModal [data-a="line"]').style.display=ST.mode==='def'?'':'none';
  $('stTitle').textContent=ST.mode==='off'?'🗡 Где наступать':'🛡 Где обороняться';
- el.textContent=ST.mode==='off'?(ST.cur?'Теперь коснитесь точки, КУДА направлен удар (конец стрелки).':'Коснитесь точки, ОТКУДА начинается наступление, затем точки, куда оно направлено. До 4 направлений.')
+ el.textContent=ST.mode==='off'?(ST.cur?'Теперь коснитесь точки, КУДА направлен удар (конец стрелки).':ST.pen?'Обведите линией территорию, которую нужно захватить: начните со своей позиции и ведите линию вокруг цели — контур замкнётся сам, внутри подсветятся захватываемые земли. Армии пойдут вдоль линии. Двигать карту: двумя пальцами, Shift+мышь или кнопка «✋». До 4 контуров.':'Режим перемещения карты. Нажмите «✋ Двигаю карту» ещё раз, чтобы снова обводить территорию.')
   :'Касайтесь карты, чтобы поставить опорные точки рубежа обороны (линия). Одна точка — круговая зона заданного радиуса. «Новый рубеж» начинает следующую линию.'}
 function stClick(q){var ll=stLL(q);
  if(ST.mode==='off'){if(!ST.cur){if(ST.axes.length>=4)return toast('Не больше 4 направлений');ST.cur=ll}else{ST.axes.push({from:ST.cur,to:ll});ST.cur=null}}
@@ -13513,11 +13674,42 @@ function stClick(q){var ll=stLL(q);
  $('stRead').textContent=(regionAt(ll[0],ll[1])||'Море / нейтральные воды')+' · '+fmtC(ll);
  stHint();stOv()}
 function stFinishLine(){if(ST.curLine.length){ST.lines.push({pts:ST.curLine.slice(),r:+$('stRad').value});ST.curLine=[]}}
-function stBind(m){var svg=$('stSvg'),ptrs={},moved=0,start=null,lastD=0;
+/* Дуглас–Пекер в меркаторских координатах: сглаживаем дрожь пальца, ≤90 точек */
+function stSimplify(pts){var P=pts.map(function(p){return[p[1],mY(p[0])]}),tol=ST.w/220,k,c;
+ function rdp(tol){var n=P.length,keep=new Array(n).fill(false),st=[[0,n-1]],s,a,b,mx,mi,i,dx,dy,Ln,d;keep[0]=keep[n-1]=true;
+  while(st.length){s=st.pop();a=s[0];b=s[1];mx=0;mi=-1;dx=P[b][0]-P[a][0];dy=P[b][1]-P[a][1];Ln=Math.hypot(dx,dy)||1e-9;
+   for(i=a+1;i<b;i++){d=Math.abs(dy*P[i][0]-dx*P[i][1]+P[b][0]*P[a][1]-P[b][1]*P[a][0])/Ln;if(d>mx){mx=d;mi=i}}
+   if(mx>tol&&mi>0){keep[mi]=true;st.push([a,mi],[mi,b])}}return keep}
+ if(P.length<3)return pts;k=rdp(tol);c=k.filter(Boolean).length;
+ while(c>90){tol*=1.5;k=rdp(tol);c=k.filter(Boolean).length}
+ return pts.filter(function(_,i){return k[i]})}
+function stInPoly(P,lat,lng){var c=false,j=P.length-1,i,a,b;for(i=0;i<P.length;j=i++){a=P[i];b=P[j];if((a[1]>lng)!==(b[1]>lng)&&lat<(b[0]-a[0])*(lng-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+/* какие страны и какая доля обведённой площади: сетка пробных точек внутри контура */
+function stRegions(path){var own=(typeof G!=='undefined'&&G)?G.player:'',la0=90,la1=-90,lo0=180,lo1=-180,cnt={},tot=0,i,j,r,la,lo;
+ path.forEach(function(p){la0=Math.min(la0,p[0]);la1=Math.max(la1,p[0]);lo0=Math.min(lo0,p[1]);lo1=Math.max(lo1,p[1])});
+ var dla=la1-la0,dlo=lo1-lo0;if(dla<=0||dlo<=0)return[];
+ var ny=Math.max(4,Math.min(40,Math.round(Math.sqrt(600*dla/dlo)))),nx=Math.max(4,Math.min(40,Math.round(600/ny)));
+ function hit(lat,lng){r=regionAt(lat,lng)||'';cnt[r]=(cnt[r]||0)+1;tot++}
+ for(i=0;i<ny;i++)for(j=0;j<nx;j++){la=la0+(i+.5)*dla/ny;lo=lo0+(j+.5)*dlo/nx;if(stInPoly(path,la,lo))hit(la,lo)}
+ path.forEach(function(p){hit(p[0],p[1])});
+ return Object.keys(cnt).filter(function(n){return n&&cnt[n]/tot>=.04}).map(function(n){return{n:n,k:+(cnt[n]/tot).toFixed(2),own:n===own}}).sort(function(a,b){return b.k-a.k})}
+function stCap(){var el=$('stCap');if(!el)return;if(ST.mode!=='off'||!ST.axes.length){el.style.display='none';return}
+ el.style.display='block';el.innerHTML=ST.axes.map(function(a,k){var t=window.PAX_PATH.capText(a),own=((a.regions||[]).filter(function(x){return x.own})[0]||null);
+  return'<b>'+(k+1)+'.</b> '+(t?'захват: '+String(t).replace(/[<>&]/g,''):'нет чужих территорий внутри контура')+(own?' <span style="color:#9aa6c0">(своя земля внутри контура не считается)</span>':'')}).join('<br>')}
+function stFinishStroke(last){var s=ST.stroke;ST.stroke=null;if(!s){stOv();return}
+ var e=s[s.length-1];if(last&&(Math.abs(last[0]-e[0])>1e-6||Math.abs(last[1]-e[1])>1e-6))s.push(last);
+ var P=stSimplify(s),len=0,i;for(i=1;i<P.length;i++)len+=Math.hypot(P[i][1]-P[i-1][1],mY(P[i][0])-mY(P[i-1][0]));
+ if(P.length<2||len<ST.w/40){stOv();return}
+ var path=P.map(function(p){return[+p[0].toFixed(3),+p[1].toFixed(3)]});
+ ST.axes.push({from:path[0],to:path[path.length-1],path:path,closed:true,regions:stRegions(path)});ST.cur=null;
+ var ll=path[path.length-1];$('stRead').textContent=(regionAt(ll[0],ll[1])||'Море / нейтральные воды')+' · '+fmtC(ll);
+ stHint();stOv()}
+function stBind(m){var svg=$('stSvg'),ptrs={},moved=0,start=null,lastD=0,strokeOK=false,startLL=null,lastPx=null;
  m.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
   if(b.dataset.m){ST.mode=b.dataset.m;ST.cur=null;stFinishLine();stHint();stOv();return}
   var a=b.dataset.a;
-  if(a==='undo'){if(ST.mode==='off'){if(ST.cur)ST.cur=null;else ST.axes.pop()}else{if(ST.curLine.length)ST.curLine.pop();else ST.lines.pop()}stHint();stOv()}
+  if(a==='pen'){ST.pen=!ST.pen;ST.stroke=null;ST.cur=null;stHint();stOv()}
+  else if(a==='undo'){if(ST.mode==='off'){if(ST.cur)ST.cur=null;else ST.axes.pop()}else{if(ST.curLine.length)ST.curLine.pop();else ST.lines.pop()}stHint();stOv()}
   else if(a==='clear'){ST.axes=[];ST.lines=[];ST.cur=null;ST.curLine=[];stHint();stOv()}
   else if(a==='line'){stFinishLine();stOv()}
   else if(a==='zi')stZoom(.6);else if(a==='zo')stZoom(1.6);
@@ -13526,29 +13718,39 @@ function stBind(m){var svg=$('stSvg'),ptrs={},moved=0,start=null,lastD=0;
   else if(a==='cancel')stClose();else if(a==='apply')stApply()});
  $('stRad').addEventListener('input',function(){$('stRadV').textContent=this.value+' км';stOv()});
  svg.addEventListener('wheel',function(e){e.preventDefault();stZoom(e.deltaY>0?1.2:1/1.2,stPt(e))},{passive:false});
- svg.addEventListener('pointerdown',function(e){svg.setPointerCapture&&svg.setPointerCapture(e.pointerId);ptrs[e.pointerId]={x:e.clientX,y:e.clientY};moved=0;start={x:e.clientX,y:e.clientY};lastD=0});
- svg.addEventListener('pointermove',function(e){var p=ptrs[e.pointerId],q=stPt(e),ll=stLL(q),r=regionAt(ll[0],ll[1]);
-  $('stRead').textContent=(r||'Море / нейтральные воды')+' · '+fmtC(ll);if(!p)return;var ids=Object.keys(ptrs);
+ svg.addEventListener('pointerdown',function(e){svg.setPointerCapture&&svg.setPointerCapture(e.pointerId);ptrs[e.pointerId]={x:e.clientX,y:e.clientY};moved=0;start={x:e.clientX,y:e.clientY};lastD=0;ST.stroke=null;lastPx=start;startLL=stLL(stPt(e));strokeOK=ST.mode==='off'&&!!ST.pen&&!(e.pointerType==='mouse'&&(e.shiftKey||e.button!==0));if(Object.keys(ptrs).length>1)strokeOK=false});
+ svg.addEventListener('pointermove',function(e){var p=ptrs[e.pointerId],q=stPt(e),ll=stLL(q),r=strokeOK?null:regionAt(ll[0],ll[1]);
+  if(!strokeOK)$('stRead').textContent=(r||'Море / нейтральные воды')+' · '+fmtC(ll);if(!p)return;var ids=Object.keys(ptrs);
   if(ids.length===1){var dx=e.clientX-p.x,dy=e.clientY-p.y;moved+=Math.abs(dx)+Math.abs(dy);
+   if(strokeOK){if(moved>8){if(!ST.stroke){if(ST.axes.length>=4){toast('Не больше 4 направлений');strokeOK=false;return}ST.stroke=[startLL];lastPx=start}
+     if(Math.hypot(e.clientX-lastPx.x,e.clientY-lastPx.y)>=5){ST.stroke.push(ll);lastPx={x:e.clientX,y:e.clientY};stOv()}}
+    ptrs[e.pointerId]={x:e.clientX,y:e.clientY};return}
    if(moved>8){var s=ST.w/svg.clientWidth;ST.cx-=dx*s;ST.cy-=dy*s;stSetVB();stOv()}ptrs[e.pointerId]={x:e.clientX,y:e.clientY}}
   else if(ids.length===2){ptrs[e.pointerId]={x:e.clientX,y:e.clientY};var a=ptrs[ids[0]],b=ptrs[ids[1]],d=Math.hypot(a.x-b.x,a.y-b.y);moved+=20;
    if(lastD){var mid=stPt({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2});stZoom(lastD/d,mid)}lastD=d}});
  function up(e){var wasOne=Object.keys(ptrs).length===1;delete ptrs[e.pointerId];if(Object.keys(ptrs).length<2)lastD=0;
-  if(e.type==='pointerup'&&wasOne&&moved<=8&&start)stClick(stPt(e))}
- svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+  if(ST.stroke){var fin=(e.type==='pointerup'&&wasOne);strokeOK=false;if(fin)stFinishStroke(stLL(stPt(e)));else{ST.stroke=null;stOv()}return}
+  strokeOK=false;
+  if(e.type==='pointerup'&&wasOne&&moved<=8&&start&&ST.mode==='def')stClick(stPt(e))}
+ svg.addEventListener('contextmenu',function(e){e.preventDefault()});svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
  window.addEventListener('resize',function(){if(!m.classList.contains('hidden')){stSetVB();stOv()}})}
 function stClose(){$('wpStratModal').classList.add('hidden');if(ST.cb){var cb=ST.cb;ST.cb=null;cb.cancel&&cb.cancel();return}$('wpModal').classList.remove('hidden');draw();stRestore()}
 function stRestore(){var f=ST.form;if(!f)return;try{if($('wpN'))$('wpN').value=f.n;if($('wpG')&&f.g)$('wpG').value=f.g;if($('wpT'))$('wpT').value=f.t;
  [].forEach.call(document.querySelectorAll('.wpA'),function(c){c.checked=f.arm.indexOf(c.value)>=0})}catch(e){}}
 function stText(){var s=[];
- if(ST.mode==='off')ST.axes.forEach(function(a,k){s.push((k+1)+') '+(regionAt(a.from[0],a.from[1])||'море')+' ('+fmtC(a.from)+') → '+(regionAt(a.to[0],a.to[1])||'море')+' ('+fmtC(a.to)+')')});
+ if(ST.mode==='off')ST.axes.forEach(function(a,k){var via='';
+  if(a.closed&&a.path){var nn2=[],st2=Math.max(1,Math.floor(a.path.length/12)),j2,r2,cap=window.PAX_PATH.capText(a);for(j2=0;j2<a.path.length;j2+=st2){r2=regionAt(a.path[j2][0],a.path[j2][1])||'море';if(nn2[nn2.length-1]!==r2)nn2.push(r2)}
+   s.push((k+1)+') игрок обвёл контуром территорию для захвата: '+(cap||'чужих земель внутри контура нет')+' (доля от обведённой площади); контур начинается у ('+fmtC(a.from)+') и идёт через: '+nn2.join(' → '));return}
+  if(a.path&&a.path.length>2){var nn=[],step=Math.max(1,Math.floor(a.path.length/12)),j,rr;for(j=0;j<a.path.length;j+=step){rr=regionAt(a.path[j][0],a.path[j][1])||'море';if(nn[nn.length-1]!==rr)nn.push(rr)}via=', нарисованный маршрут через: '+nn.join(' → ')}
+  s.push((k+1)+') '+(regionAt(a.from[0],a.from[1])||'море')+' ('+fmtC(a.from)+') → '+(regionAt(a.to[0],a.to[1])||'море')+' ('+fmtC(a.to)+')'+via)});
  else ST.lines.forEach(function(l,k){var n=l.pts.map(function(p){return regionAt(p[0],p[1])||'море'}).filter(function(v,i,a){return a.indexOf(v)===i});
   s.push((k+1)+') '+(l.pts.length===1?'зона радиусом '+l.r+' км у ':'рубеж через ')+n.join(' — ')+' ('+fmtC(l.pts[0])+')')});
- return(ST.mode==='off'?'Направления ударов: ':'Рубежи обороны: ')+s.join('; ')}
+ return(ST.mode==='off'?'Территории для захвата: ':'Рубежи обороны: ')+s.join('; ')}
 function stApply(){stFinishLine();var n=ST.mode==='off'?ST.axes.length:ST.lines.length;
  if(!n)return toast(ST.mode==='off'?'Нанесите хотя бы одно направление: точка «откуда» и точка «куда»':'Поставьте хотя бы одну точку обороны');
  var geo={type:ST.mode,axes:ST.mode==='off'?ST.axes.slice():[],lines:ST.mode==='def'?ST.lines.slice():[],text:stText()},tgt=null;
- if(ST.mode==='off'){var own=(typeof G!=='undefined'&&G)?G.player:'';ST.axes.forEach(function(a){var r=regionAt(a.to[0],a.to[1]);if(r&&r!==own&&!tgt)tgt=r});if(!tgt){var la=ST.axes[ST.axes.length-1];tgt=regionAt(la.to[0],la.to[1])}}else{var p0=ST.lines[0].pts[0];tgt=regionAt(p0[0],p0[1])}
+ if(ST.mode==='off'){var own=(typeof G!=='undefined'&&G)?G.player:'';ST.axes.forEach(function(a){var r,j;if(!tgt&&a.regions){var fr=a.regions.filter(function(x){return!x.own&&x.n!==own});if(fr.length)tgt=fr[0].n}if(tgt)return;r=regionAt(a.to[0],a.to[1]);if(r&&r!==own&&!tgt)tgt=r;
+  if(!tgt&&a.path)for(j=a.path.length-1;j>=0&&!tgt;j-=Math.max(1,Math.floor(a.path.length/10))){r=regionAt(a.path[j][0],a.path[j][1]);if(r&&r!==own)tgt=r}});if(!tgt){var la=ST.axes[ST.axes.length-1];tgt=regionAt(la.to[0],la.to[1])}}else{var p0=ST.lines[0].pts[0];tgt=regionAt(p0[0],p0[1])}
  ST.pending=geo;ST.pendingTarget=tgt;if(ST.cb){var cb=ST.cb;ST.cb=null;$('wpStratModal').classList.add('hidden');toast('Нанесено на карту: '+n+(tgt?' · цель: '+tgt:''));cb.done&&cb.done(geo,tgt);return}pendingGeo=geo;
  $('wpStratModal').classList.add('hidden');$('wpModal').classList.remove('hidden');draw();
  if(ST.form){ST.form.t=geo.type;if(tgt)ST.form.g=tgt}stRestore();toast('Нанесено на карту: '+n+(ST.mode==='off'?' напр.':' рубеж(а)')+(tgt?' · цель: '+tgt:''))}
@@ -13562,8 +13764,8 @@ function openStrat(){ST.cb=null;if(!window.geoLayer||!geoLayer.eachLayer)return 
  setTimeout(function(){if(c)stFocus(c[0],c[1],110);else stFocus(25,10,360);stOv()},30)}
 function geoInfo(){return pendingGeo?'🗺 Нанесено: '+pendingGeo.text:'Можно точно отметить на стратегической карте, где наступать и где обороняться.'}
 function drawGeo(p){var g=p.geo;
- if(g.type==='off'){(g.axes||[]).forEach(function(a){L.polyline([a.from,a.to],{color:'#e05252',weight:3,dashArray:'8 6'}).addTo(layer).bindTooltip('🗡 '+(p.note||'Наступление на '+p.target));
-  var ang=Math.atan2(a.to[0]-a.from[0],a.to[1]-a.from[1])*180/Math.PI;
+ if(g.type==='off'){(g.axes||[]).forEach(function(a){if(a.closed&&a.path&&a.path.length>2){L.polygon(a.path,{color:'#ffd84a',weight:3,fillColor:'#e05252',fillOpacity:.2}).addTo(layer).bindTooltip('🗡 '+(p.note||'Захват территории')+(PAX_PATH.capText(a)?': '+PAX_PATH.capText(a):''));L.circleMarker(a.path[0],{radius:4,color:'#ffd84a',fillOpacity:.9}).addTo(layer);return}L.polyline(PAX_PATH.pts(a),{color:'#e05252',weight:3,dashArray:'8 6'}).addTo(layer).bindTooltip('🗡 '+(p.note||'Наступление на '+p.target));
+  var pq=PAX_PATH.tail(PAX_PATH.pts(a)),ang=Math.atan2(a.to[0]-pq[0],a.to[1]-pq[1])*180/Math.PI;
   L.marker(a.to,{icon:L.divIcon({className:'',html:'<div class="wp-arrow" style="transform:rotate('+(-ang)+'deg)">➤</div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(layer);
   L.circleMarker(a.from,{radius:4,color:'#e05252',fillOpacity:.9}).addTo(layer)})}
  else{(g.lines||[]).forEach(function(ln){var tip='🛡 '+(p.note||'Оборона: '+p.target);
@@ -13830,6 +14032,7 @@ on.anim=1;
 function esc(t){return escapeHtml(String(t==null?'':t))}
 function ctr(n){try{return getCountryCenter(n)}catch(e){return null}}
 function lerp(a,b,t){return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}
+function axPt(a,f,t,k){return(window.PAX_PATH&&a&&a.path&&a.path.length>1)?PAX_PATH.at(a.path,k):lerp(f,t,k)}
 function ok(p){return p&&isFinite(p[0])&&isFinite(p[1])&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180}
 function curve(a,b,k){var m=lerp(a,b,.5),dx=b[1]-a[1],dy=b[0]-a[0],c=[m[0]+dx*(k||.16),m[1]-dy*(k||.16)],o=[],i,t,u;for(i=0;i<=20;i++){t=i/20;u=1-t;o.push([u*u*a[0]+2*u*t*c[0]+t*t*b[0],u*u*a[1]+2*u*t*c[1]+t*t*b[1]])}return o}
 function rg(){return G&&G.gov&&G.gov.x&&G.gov.mil&&G.gov.x.ar?G.gov:null}
@@ -13861,13 +14064,13 @@ function refs(){var r=[],A=0,D=0,own=ctr(G.player);((G.gov&&G.gov.plans)||[]).fo
  if(p.geo){if(p.geo.type==='off')(p.geo.axes||[]).forEach(function(a){r.push({id:'A'+(++A),kind:'a',p:p,a:a,from:a.from,to:a.to})});else(p.geo.lines||[]).forEach(function(l){r.push({id:'D'+(++D),kind:'d',p:p,l:l,pts:l.pts})});return}
  var t=ctr(p.target);if(!t)return;if(p.type==='off'&&own){var a=p.lg=p.lg||{from:own,to:t};r.push({id:'A'+(++A),kind:'a',p:p,a:a,from:a.from,to:a.to})}else if(p.type==='def'){var l=p.lg=p.lg||{pts:[t],r:380};r.push({id:'D'+(++D),kind:'d',p:p,l:l,pts:l.pts})}});return r}
 function armyPos(i,R){var a=G.gov.x.ar[i],k,r,q,c,cap,p;if(!a)return null;
- for(k=0;k<R.length;k++){r=R[k];if(r.kind==='a'&&r.p.arm&&r.p.arm.indexOf(i)>=0){p=lerp(r.from,r.to,cl(r.a.prog||0,0,.95));return[p[0]+(i-1)*.35,p[1]+(i-1)*.35]}}
+ for(k=0;k<R.length;k++){r=R[k];if(r.kind==='a'&&r.p.arm&&r.p.arm.indexOf(i)>=0){p=axPt(r.a,r.from,r.to,cl(r.a.prog||0,0,.95));return[p[0]+(i-1)*.35,p[1]+(i-1)*.35]}}
  if(a.f){try{q=getClosestPoints(G.player,a.f);if(q&&ok(q.ptA))return q.ptA}catch(e){}c=ctr(a.f);cap=ctr(G.player);if(c)return cap?lerp(cap,c,.5):c}return null}
 /* ---------- рисование: фронт, логистика, сводки, личные планы ---------- */
 function drawVg(R){var g=grp('vg');R.forEach(function(r,i){if(r.kind!=='a'||!ok(r.from)||!ok(r.to))return;var e=r.a.prog==null?1:cl(r.a.prog,.05,1),d=[];
  for(var k=0;k<4;k++)d.push(L.circleMarker(r.from,{radius:3.5,color:'#ff5a5a',weight:1.5,fillColor:'#fff',fillOpacity:.95,interactive:false}).addTo(g));
- FX.vg.push({f:r.from,t:lerp(r.from,r.to,e),d:d,i:i});
- if(r.a.prog!=null)L.marker(lerp(r.from,r.to,cl(r.a.prog,0,1)),{icon:mkIcon('<div class="pxfr"></div>'),interactive:false}).addTo(g)})}
+ FX.vg.push({f:r.from,t:axPt(r.a,r.from,r.to,e),p:(r.a.path&&r.a.path.length>1&&window.PAX_PATH)?PAX_PATH.upto(r.a.path,e):null,d:d,i:i});
+ if(r.a.prog!=null)L.marker(axPt(r.a,r.from,r.to,cl(r.a.prog,0,1)),{icon:mkIcon('<div class="pxfr"></div>'),interactive:false}).addTo(g)})}
 function drawLogi(R){var g=grp('logi');if(!on.logi)return;var m=G.gov.mil,x=G.gov.x,cap=ctr(G.player);if(!cap)return;var sup=m.supply||0;
  x.ar.forEach(function(a,i){var pos=armyPos(i,R);if(!ok(pos))return;var cut=a.cut>0,col=cut?'#e05252':sup>=60?'#52c07a':sup>=40?'#e8b84a':'#e0804f',pts=curve(cap,pos),k=cut?Math.max(2,Math.floor(20*(a.cutAt||.6))):20,tip='<b>'+esc(a.n)+'</b><br>'+(cut?'⛔ Снабжение перерезано (ещё '+a.cut+' х.)':'Снабжение '+r0(sup)+'/100 · топливо '+r0(x.res.fuel));
   L.polyline(pts.slice(0,k+1),{color:col,weight:cut?2:3,opacity:cut?.5:.8,dashArray:'2 8',lineCap:'round'}).addTo(g).bindTooltip(tip);
@@ -13881,7 +14084,7 @@ function drawSit(){var g=grp('sit');if(!on.sit)return;var S=G.sitreps||[];S.slic
  if(/^(encirclement|encircled|breached)$/.test(it.out))L.circle(p,{radius:(it.out==='breached'?140:260)*1000,color:c,weight:2,dashArray:'6 6',fillColor:c,fillOpacity:.14*op,opacity:op}).addTo(g);
  if(/^(retreat|withdrawn)$/.test(it.out)&&ok([it.tlat,it.tlng])){var t=[it.tlat,it.tlng];L.polyline([p,t],{color:c,weight:4,dashArray:'7 6',opacity:.9*op}).addTo(g);L.circleMarker(t,{radius:5,color:c,fillColor:c,fillOpacity:1,opacity:op}).addTo(g)}
  L.marker(p,{icon:mkIcon('<div class="pxs" style="--c:'+c+';opacity:'+op+'"><i>'+o[0]+'</i><span>'+esc(it.label||o[1])+'</span></div>'),zIndexOffset:1600}).addTo(g).bindPopup('<b>'+o[0]+' '+o[1]+'</b> · '+esc(s.date||'')+'<br>'+esc(it.note||''))})})}
-function drawGeo2(geo,title,col,g){if(!geo)return;if(geo.type==='off')(geo.axes||[]).forEach(function(a){L.polyline([a.from,a.to],{color:col,weight:3,dashArray:'8 6'}).addTo(g).bindTooltip('🧭 '+esc(title));L.circleMarker(a.to,{radius:6,color:col,fillColor:col,fillOpacity:.9}).addTo(g);L.circleMarker(a.from,{radius:4,color:col,fillOpacity:.9}).addTo(g)});
+function drawGeo2(geo,title,col,g){if(!geo)return;if(geo.type==='off')(geo.axes||[]).forEach(function(a){if(a.closed&&a.path&&a.path.length>2){L.polygon(a.path,{color:col,weight:3,fillColor:col,fillOpacity:.16}).addTo(g).bindTooltip('🧭 '+esc(title));return}L.polyline(PAX_PATH.pts(a),{color:col,weight:3,dashArray:'8 6'}).addTo(g).bindTooltip('🧭 '+esc(title));L.circleMarker(a.to,{radius:6,color:col,fillColor:col,fillOpacity:.9}).addTo(g);L.circleMarker(a.from,{radius:4,color:col,fillOpacity:.9}).addTo(g)});
  else(geo.lines||[]).forEach(function(l){if(l.pts.length===1)L.circle(l.pts[0],{radius:(l.r||250)*1000,color:col,weight:2,dashArray:'6 5',fillOpacity:.1}).addTo(g).bindTooltip('🧭 '+esc(title));else L.polyline(l.pts,{color:col,weight:3,dashArray:'2 7'}).addTo(g).bindTooltip('🧭 '+esc(title))})}
 function drawMine(){var g=grp('mine');if(!on.mine)return;((G.gov.pl&&G.gov.pl.cust)||[]).forEach(function(p){if(p.geo&&p.cat!=='war')try{drawGeo2(p.geo,p.title,'#3fc1b0',g)}catch(e){}})}
 function redraw(){if(!map||!G||!rg())return;['logi','sit','vg','mine','inf'].forEach(function(n){grp(n).clearLayers()});FX.vg=[];FX.fl=[];document.body.classList.toggle('pax-noanim',!on.anim);
@@ -13891,14 +14094,15 @@ function syncBar(){[].forEach.call(document.querySelectorAll('.pax-mapbar [data-
 function lay(k){if(k==='reg'){window.PAX_REG&&PAX_REG.toggle();return}on[k]=!on[k];try{localStorage.setItem(LS,JSON.stringify(on))}catch(e){}redraw();if(k==='sit'&&on.sit&&!((G&&G.sitreps)||[]).length)toast('Сводок пока нет — они появятся после хода')}
 /* ---------- анимация ---------- */
 function loop(ts){requestAnimationFrame(loop);if(!on.anim||document.hidden||!map||window.__paxMov||ts-(loop.t||0)<45)return;loop.t=ts;var pu=.5+.5*Math.sin(ts/450);
- FX.vg.forEach(function(v){for(var k=0;k<v.d.length;k++){var t=((ts/6500)+v.i*.31+k/v.d.length)%1;v.d[k].setLatLng(lerp(v.f,v.t,t))}});
+ FX.vg.forEach(function(v){for(var k=0;k<v.d.length;k++){var t=((ts/6500)+v.i*.31+k/v.d.length)%1;v.d[k].setLatLng(v.p?PAX_PATH.at(v.p,t):lerp(v.f,v.t,t))}});
  FX.fl.forEach(function(v){for(var k=0;k<v.d.length;k++){var t=((ts/4500)+v.i*.17+k/v.d.length)%1,n=v.p.length-1,f=t*n,j=Math.min(n-1,Math.floor(f));v.d[k].setLatLng(lerp(v.p[j],v.p[j+1],f-j))}});
  (PAXFX.l.w||[]).forEach(function(l){try{l.setStyle({opacity:.1+.2*pu})}catch(e){}});(PAXFX.l.z||[]).forEach(function(l){try{l.setStyle({fillOpacity:.08+.16*pu})}catch(e){}})}
 requestAnimationFrame(loop);
 /* ---------- оперативные сводки ---------- */
 function frontPrompt(){if(!G||!rg())return'';var R=refs(),x=G.gov.x;if(!R.length)return'';var fm=function(p){return p[0].toFixed(1)+','+p[1].toFixed(1)};
+ var rp=function(pa){var n=pa.length,k=Math.min(6,n),o=[],i;for(i=0;i<k;i++)o.push('('+fm(pa[Math.round(i*(n-1)/(k-1))])+')');return o.join(' → ')};
  var L2=R.map(function(r){var ar=(r.p.arm||[]).map(function(i){return x.ar[i]&&x.ar[i].n}).filter(Boolean).join(', ')||'армии не назначены';
-  return r.kind==='a'?r.id+': наступление «'+(r.p.note||r.p.target)+'» от ('+fm(r.from)+') к ('+fm(r.to)+'), цель '+r.p.target+', уже пройдено '+r0((r.a.prog||0)*100)+'%, '+ar:r.id+': оборона «'+(r.p.note||r.p.target)+'», '+(r.pts.length===1?'зона радиусом '+(r.l.r||250)+' км у ('+fm(r.pts[0])+')':'рубеж через '+r.pts.map(fm).map(function(s){return'('+s+')'}).join(' — '))+', '+ar}).join('\n');
+  return r.kind==='a'?r.id+': наступление «'+(r.p.note||r.p.target)+'» от ('+fm(r.from)+') к ('+fm(r.to)+')'+(r.a.closed&&r.a.regions&&r.a.regions.length?' — игрок ОБВЁЛ КОНТУРОМ территорию для захвата: '+PAX_PATH.capText(r.a)+' (доля от обведённой площади); армии идут вдоль контура через '+rp(r.a.path):(r.a.path&&r.a.path.length>2?' по нарисованному игроком маршруту через '+rp(r.a.path):''))+', цель '+r.p.target+', уже пройдено '+r0((r.a.prog||0)*100)+'%, '+ar:r.id+': оборона «'+(r.p.note||r.p.target)+'», '+(r.pts.length===1?'зона радиусом '+(r.l.r||250)+' км у ('+fm(r.pts[0])+')':'рубеж через '+r.pts.map(fm).map(function(s){return'('+s+')'}).join(' — '))+', '+ar}).join('\n');
  var cut=x.ar.filter(function(a){return a.cut>0}).map(function(a){return a.n}).join(', ');
  return'\n\n### FRONT_REPORT (оперативная сводка по планам игрока — ОБЯЗАТЕЛЬНО)\nИгрок нанёс на карту планы войны:\n'+L2+'\n'+(cut?'Сейчас отрезаны от снабжения: '+cut+'.\n':'')+
  'Добавь в корень JSON поле "front_report" — массив, по одному объекту на КАЖДЫЙ пункт выше: что реально произошло за ход на этом направлении/рубеже. Учитывай силу и снабжение армий игрока, подготовку, командующих, силу противника и реальную историю периода; не гарантируй успех. Формат:\n'+
@@ -13913,7 +14117,7 @@ function process(res){if(!rg())return;var x=G.gov.x,m=G.gov.mil,R=refs();x.ar.fo
  R.forEach(function(r){var it=null;if(fr)for(var i=0;i<fr.length;i++)if(fr[i]&&String(fr[i].ref).toUpperCase()===r.id){it=fr[i];break}
   if(!it){if(!local)return;it=localRes(r)}var out=norm(it.outcome,r.kind);if(!out)return;
   var pr=r.kind==='a'?(r.a.prog==null?0:r.a.prog):0;if(r.kind==='a'){r.a.prog=isFinite(it.progress)?cl(Number(it.progress)/100,0,1):cl(pr+(PRG[out]||0),0,1)}
-  var at=r.kind==='a'?lerp(r.from,r.to,r.a.prog):r.pts[Math.floor(r.pts.length/2)],lat=Number(it.lat),lng=Number(it.lng),p=ok([lat,lng])?[lat,lng]:at,tl=[Number(it.to_lat),Number(it.to_lng)];
+  var at=r.kind==='a'?axPt(r.a,r.from,r.to,r.a.prog):r.pts[Math.floor(r.pts.length/2)],lat=Number(it.lat),lng=Number(it.lng),p=ok([lat,lng])?[lat,lng]:at,tl=[Number(it.to_lat),Number(it.to_lng)];
   if(!ok(tl))tl=/^(retreat|withdrawn)$/.test(out)?(r.kind==='a'?lerp(p,r.from,.35):[p[0]-1.5,p[1]-1.5]):[NaN,NaN];
   var cutNow=it.supply_cut===true||out==='encircled'||out==='breached';
   if(cutNow){var idx=(r.p.arm&&r.p.arm.length)?r.p.arm:x.ar.map(function(a,i){return a.f?i:-1}).filter(function(i){return i>=0});idx.forEach(function(i){if(x.ar[i]){x.ar[i].cut=3;x.ar[i].cutAt=.45+Math.random()*.3}});if(idx.length)m.supply=Math.max(10,(m.supply||50)-6)}
@@ -15381,7 +15585,7 @@ window.PAX_WORLD={open:open,propose:propose,validate:validate,apply:applyOp,desc
      Пример: https://vestara-12345-default-rtdb.firebaseio.com   Пусто = общая база не подключена. */
 var BASE_CONST='';
 var TTL=75000, BEAT=30000, ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-var RULES='{\n  "rules": {"vs": {\n    "visitors": {".read": true, ".write": true},\n    "online":   {".read": true, ".write": true},\n    "codes":    {".read": true, "$n": {".write": "!data.exists()"}}\n  }}\n}';
+var RULES='{\n  "rules": {".read": false, ".write": false, "vs": {\n    "visitors": {".read": "auth != null", "$uid": {".write": "auth != null && auth.uid === $uid", ".validate": "newData.child(\'uid\').val() === auth.uid"}},\n    "online":   {".read": "auth != null", "$uid": {".write": "auth != null && (auth.uid === $uid || (data.exists() && !newData.exists() && data.child(\'t\').val() < now - 300000))", ".validate": "newData.child(\'uid\').val() === $uid"}}\n  },\n  "vs_private": {".read": false, ".write": false}}\n}';
 
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -15394,11 +15598,66 @@ function devId(){var id=lsGet('vs_device_id');if(!id||!/^[a-z0-9]{16}$/.test(id)
 function curNick(){try{return (window.Auth&&Auth.current&&!Auth.isGuest)?String(Auth.current):null;}catch(e){return null;}}
 
 /* ---------- REST к Firebase RTDB ---------- */
+var FB_API_KEY='';/* Web API key проекта Firebase (не секрет; ограничьте по домену) */
+var FN_URL='';/* базовый URL Cloud Functions, например https://europe-west1-PROJECT.cloudfunctions.net */
+var tokenCache=null,tokenInflight=null;
+function fbKey(){return String(lsGet('vs_fb_apikey')||FB_API_KEY||'').trim();}
+function fnBase(){return String(lsGet('vs_fn_url')||FN_URL||'').trim().replace(/\/+$/,'');}
+function loadIdent(){try{var o=JSON.parse(lsGet('vs_fb_ident')||'null');if(o&&typeof o.refresh==='string'&&typeof o.uid==='string')return o;}catch(e){}return null;}
+function saveIdent(t){try{lsSet('vs_fb_ident',JSON.stringify({refresh:t.refresh,uid:t.uid}));}catch(e){}}
+function fbToken(){
+  var key=fbKey(); if(!key) return Promise.resolve(null);
+  if(tokenCache && tokenCache.exp > Date.now()+60000) return Promise.resolve(tokenCache);
+  if(tokenInflight) return tokenInflight;
+  var st=tokenCache||loadIdent();
+  function signUp(){
+    return fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true})})
+      .then(function(r){if(!r.ok)throw new Error('signUp '+r.status);return r.json();})
+      .then(function(d){return {idToken:d.idToken,refresh:d.refreshToken,uid:d.localId,exp:Date.now()+Number(d.expiresIn)*1000};});
+  }
+  function refresh(rt){
+    return fetch('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(rt)})
+      .then(function(r){
+        if(r.status===400||r.status===401){return null;}/* токен недействителен — тогда новая личность */
+        if(!r.ok)throw new Error('refresh '+r.status);
+        return r.json();
+      })
+      .then(function(d){return d?{idToken:d.id_token,refresh:d.refresh_token,uid:d.user_id,exp:Date.now()+Number(d.expires_in)*1000}:signUp();});
+  }
+  tokenInflight=(st&&st.refresh?refresh(st.refresh):signUp()).then(function(t){tokenCache=t;saveIdent(t);tokenInflight=null;return t;},function(e){
+    tokenInflight=null;var er=new Error('auth-failed');er.kind=(e&&e.name==='TypeError')?'network':'auth';throw er;});
+  return tokenInflight;
+}
+function myId(){return fbToken().then(function(t){return t?t.uid:devId();},function(){return devId();});}
 function api(method,path,body,keep){
-  var b=base();if(!b)return Promise.reject(new Error('no-backend'));
-  var o={method:method,cache:'no-store',keepalive:!!keep};
-  if(body!==undefined){o.headers={'Content-Type':'application/json'};o.body=JSON.stringify(body);}
-  return fetch(b+'/vs/'+path+'.json',o).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();});
+  var b=base();if(!b)return Promise.reject(Object.assign(new Error('no-backend'),{kind:'nobackend'}));
+  return fbToken().then(function(tok){
+    var o={method:method,cache:'no-store',keepalive:!!keep};
+    if(body!==undefined){
+      if(tok&&body&&typeof body==='object'&&/^(visitors|online)\//.test(path)) body=Object.assign({},body,{uid:tok.uid});
+      o.headers={'Content-Type':'application/json'};o.body=JSON.stringify(body);
+    }
+    return fetch(b+'/vs/'+path+'.json'+(tok?'?auth='+encodeURIComponent(tok.idToken):''),o);
+  }).then(function(r){
+    if(!r.ok){var e=new Error('HTTP '+r.status);e.status=r.status;e.kind=(r.status===401||r.status===403)?'auth':'http';throw e;}
+    return r.json().catch(function(){var e=new Error('bad-json');e.kind='bad_response';throw e;});
+  },function(e){if(!e.kind)e.kind='network';throw e;});
+}
+function fnCall(name,body){
+  var fb=fnBase();if(!fb)return Promise.reject(Object.assign(new Error('no-functions'),{kind:'nobackend'}));
+  return fbToken().then(function(tok){
+    if(!tok)throw Object.assign(new Error('no-auth'),{kind:'auth'});
+    return fetch(fb+'/'+name,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok.idToken},body:JSON.stringify(body)});
+  }).then(function(r){
+    return r.json().catch(function(){return null;}).then(function(d){
+      if(r.status===401||r.status===403)throw Object.assign(new Error('HTTP '+r.status),{kind:'auth',status:r.status});
+      if(r.status===429)throw Object.assign(new Error('HTTP 429'),{kind:'locked',status:429});
+      if(r.status===409)throw Object.assign(new Error('HTTP 409'),{kind:'conflict',status:409});
+      if(!r.ok)throw Object.assign(new Error('HTTP '+r.status),{kind:'http',status:r.status});
+      if(d==null||typeof d!=='object')throw Object.assign(new Error('bad'),{kind:'bad_response'});
+      return d;
+    });
+  },function(e){if(!e.kind)e.kind='network';throw e;});
 }
 /* ключ ника в базе: нижний регистр, без символов . $ # [ ] / ; в URL кодируется ещё раз */
 function encK(nick){return encodeURIComponent(encodeURIComponent(String(nick).toLowerCase()).replace(/\./g,'%2E'));}
@@ -15407,18 +15666,21 @@ function encK(nick){return encodeURIComponent(encodeURIComponent(String(nick).to
 var hbTimer=null;
 function beat(){
   if(!base()||document.visibilityState==='hidden')return;
-  var id=devId(),t=Date.now(),nick=curNick(),v={last:t};
-  api('PUT','online/'+id,{t:t,nick:nick}).catch(function(){});
+  var t=Date.now(),nick=curNick(),v={last:t};
   if(nick)v.nick=nick;
-  api('PATCH','visitors/'+id,v).catch(function(){});
+  myId().then(function(id){
+    api('PUT','online/'+id,{t:t,nick:nick}).catch(function(){});
+    api('PATCH','visitors/'+id,v).catch(function(){});
+  });
 }
 function start(){
   if(!base())return;
-  var id=devId();
-  api('GET','visitors/'+id+'/first').then(function(f){if(!f)return api('PATCH','visitors/'+id,{first:Date.now()});}).catch(function(){});
+  myId().then(function(id){
+    api('GET','visitors/'+id+'/first').then(function(f){if(!f)return api('PATCH','visitors/'+id,{first:Date.now()});}).catch(function(){});
+  });
   beat();clearInterval(hbTimer);hbTimer=setInterval(beat,BEAT);
 }
-addEventListener('pagehide',function(){if(base())api('DELETE','online/'+devId(),undefined,true).catch(function(){});});
+addEventListener('pagehide',function(){if(base()&&tokenCache)api('DELETE','online/'+tokenCache.uid,undefined,true).catch(function(){});});
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')beat();});
 
 async function getStats(){
@@ -15489,30 +15751,56 @@ async function hashCode(nick,code){
   var d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('VESTARA-CODE::'+String(nick).toLowerCase()+'::'+normCode(code)));
   return Array.from(new Uint8Array(d)).map(function(x){return x.toString(16).padStart(2,'0');}).join('');
 }
-async function remoteHash(nick){
-  if(!base())return null;
-  try{var r=await api('GET','codes/'+encK(nick));return (r&&r.hash)||null;}catch(e){return null;}
+/* Состояния: nobackend | found | absent | unavailable | auth_error | bad_response. Сбой сервера НЕ равен «кода нет».
+   Хеши кодов клиенту не отдаются: проверку выполняет Cloud Function. */
+async function remoteCodeState(nick){
+  if(!fnBase())return {state:'nobackend'};
+  try{
+    var d=await fnCall('codeStatus',{nick:nick});
+    if(typeof d.exists!=='boolean')return {state:'bad_response'};
+    return {state:d.exists?'found':'absent'};
+  }catch(e){return {state:e.kind==='auth'?'auth_error':(e.kind==='locked'?'rate':(e.kind==='bad_response'?'bad_response':'unavailable'))};}
 }
+async function verifyRemote(nick,h){
+  try{
+    var d=await fnCall('verifyCode',{nick:nick,h:h});
+    if(d.ok===true)return 'ok'; if(d.ok===false)return 'wrong'; return 'bad_response';
+  }catch(e){return e.kind==='locked'?'locked':(e.kind==='auth'?'auth_error':(e.kind==='bad_response'?'bad_response':'unavailable'));}
+}
+function stateMsg(st){return st==='auth_error'?'Сервер отклонил авторизацию (проверьте ключ и правила Firebase)':st==='bad_response'?'Сервер вернул некорректный ответ':st==='rate'?'Слишком много проверок подряд, повторите через минуту':'Сервер недоступен';}
 /* регистрация: если на ник уже стоит код (на любом устройстве) — требуем его */
 async function guardRegister(nick){
-  var rh=await remoteHash(nick);
-  if(!rh)return {ok:true,hash:null};
+  var rr=await remoteCodeState(nick);
+  if(rr.state==='nobackend'||rr.state==='absent')return {ok:true,hash:null};
+  if(rr.state!=='found')return {ok:false,msg:'Не удалось проверить код ника: '+stateMsg(rr.state)+'. Повторите позже или играйте гостем.'};
   var c=window.prompt('На ник «'+nick+'» установлен код аккаунта. Введите код (вид VST-XXXX-XXXX-XXXX):');
   if(!c)return {ok:false,msg:'Для этого ника нужен код аккаунта'};
-  if((await hashCode(nick,c))!==rh)return {ok:false,msg:'Неверный код аккаунта'};
-  return {ok:true,hash:rh};
+  var h=await hashCode(nick,c),v=await verifyRemote(nick,h);
+  if(v==='ok')return {ok:true,hash:h};
+  if(v==='wrong')return {ok:false,msg:'Неверный код аккаунта'};
+  if(v==='locked')return {ok:false,msg:'Слишком много неверных попыток. Повторите позже.'};
+  return {ok:false,msg:'Не удалось проверить код: '+stateMsg(v)+'.'};
 }
-/* вход: если у аккаунта есть код (локально или в общем реестре) — спрашиваем его */
+/* вход: код из общего реестра (проверяет сервер) или локальный; при сбое сервера без локального кода вход отклоняется */
 async function guardLogin(nick,u){
-  var need=(await remoteHash(nick))||u.vcode||null;
-  if(!need)return true;
+  var rr=await remoteCodeState(nick),local=u.vcode||null;
+  if((rr.state==='absent'||rr.state==='nobackend')&&!local)return true;
+  if(rr.state!=='found'&&rr.state!=='absent'&&rr.state!=='nobackend'&&!local){
+    say('Не удалось проверить код аккаунта: '+stateMsg(rr.state)+'. Вход отклонён; можно играть гостем.');return false;
+  }
   try{if(sessionStorage.getItem('vs_code_ok')===nick)return true;}catch(e){}
   var c=window.prompt('Введите код аккаунта «'+nick+'» (вид VST-XXXX-XXXX-XXXX):');
   if(!c)return false;
-  if((await hashCode(nick,c))!==need)return false;
-  u.vcode=need;try{Auth.save();}catch(e){}
-  try{sessionStorage.setItem('vs_code_ok',nick);}catch(e){}
-  return true;
+  var h=await hashCode(nick,c);
+  if(rr.state==='found'){
+    var v=await verifyRemote(nick,h);
+    if(v==='ok'){u.vcode=h;try{Auth.save();}catch(e){}try{sessionStorage.setItem('vs_code_ok',nick);}catch(e){}return true;}
+    if(v==='wrong')return false;
+    if(v==='locked'){say('Слишком много неверных попыток. Повторите позже.');return false;}
+    if(!local){say('Не удалось проверить код: '+stateMsg(v)+'.');return false;}
+  }
+  if(local&&h===local){try{sessionStorage.setItem('vs_code_ok',nick);}catch(e){}return true;}
+  return false;
 }
 var fresh=null;
 function openCode(){
@@ -15529,7 +15817,8 @@ async function renderCode(){
     return;
   }
   body.innerHTML='<div class="vsn-note">Проверяю…</div>';
-  var rh=await remoteHash(nick),has=!!(rh||u.vcode);
+  var rr=await remoteCodeState(nick),has=!!(rr.state==='found'||u.vcode);
+  if(!has&&rr.state!=='absent'&&rr.state!=='nobackend'){body.innerHTML='<div class="vsn-warn">'+esc(stateMsg(rr.state))+'. Состояние кода неизвестно.</div><div class="btn-row"><button class="primary" onclick="VS_NET.closeCode()">Закрыть</button></div>';return;}
   if(has){
     body.innerHTML='<div class="vsn-note">🔒 Для аккаунта <b>'+esc(nick)+'</b> установлен код. Его спрашивают при входе и при регистрации этого ника с другого аккаунта или устройства. Снять или сменить код может только администратор.</div>'+
       '<div class="btn-row"><button class="primary" onclick="VS_NET.closeCode()">Закрыть</button></div>';
@@ -15548,11 +15837,11 @@ async function setCode(){
   do{b=rnd(12,ALPHA);}while(b.slice(0,3)==='VST');
   code='VST-'+b.slice(0,4)+'-'+b.slice(4,8)+'-'+b.slice(8);
   h=await hashCode(nick,code);
-  if(base()){
-    try{await api('PUT','codes/'+encK(nick),{hash:h,created:Date.now()});}
+  if(fnBase()){
+    try{await fnCall('setCode',{nick:nick,h:h});}
     catch(e){
       if(btn)btn.disabled=false;
-      $('vcodeBody').insertAdjacentHTML('beforeend','<div class="vsn-warn">Не удалось записать код в общий реестр: нет сети или на этот ник уже стоит код. Код не установлен.</div>');
+      $('vcodeBody').insertAdjacentHTML('beforeend','<div class="vsn-warn">'+(e&&e.kind==='locked'?'Слишком часто или достигнут лимит попыток. Повторите через минуту.':e&&e.kind==='conflict'?'На этот ник уже стоит код. Код не установлен; повторить можно через минуту.':'Не удалось записать код в общий реестр: нет сети или на этот ник уже стоит код. Код не установлен.')+'</div>');
       return;
     }
   }
@@ -15571,6 +15860,321 @@ if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);el
 })();
 </script>
 
+<script>
+/* ===== VESTARA AUDIT PATCH: валидация ИИ, единая смена владельца, PBKDF2 ===== */
+(function(){
+'use strict';
+var MARKER_TYPES = ['unit','battle','flag','fort','capital','note'];
+var MAX = { text: 8000, short: 120, event: 700, prompt: 500 };
+
+function isObj(x){ return x && typeof x === 'object' && !Array.isArray(x); }
+function gv(n){ try { return (0, eval)(n); } catch(e){ return undefined; } }
+
+function mapNames(){
+  var out = [];
+  try {
+    var gl = gv('typeof geoLayer!=="undefined"?geoLayer:null');
+    if (gl && gl.eachLayer) gl.eachLayer(function(l){ var n = ((l.feature||{}).properties||{}).NAME; if (n) out.push(String(n)); });
+  } catch(e){ console.warn('[PAX validate] geoLayer:', e); }
+  return out;
+}
+function ruOf(n){ var rn = gv('typeof RU_NAMES!=="undefined"?RU_NAMES:null'); return rn && rn[n] ? rn[n] : null; }
+/* Страны активного сценария: акторы партии + полигоны ТЕКУЩЕЙ карты. Глобальные списки (RU_NAMES, countryAnchors) не используются. */
+function knownCountries(extra){
+  var set = {}; var add = function(n){ if (n != null && n !== '') set[String(n).toLowerCase()] = String(n); };
+  add('нейтрально');
+  if (typeof G !== 'undefined' && G){
+    add(G.player);
+    Object.keys(G.relations || {}).forEach(add);
+    Object.keys(G.nations || {}).forEach(add);
+    Object.keys(G.countryOwners || {}).forEach(function(k){ add(G.countryOwners[k]); });
+    (G.regions || []).forEach(function(r){ add(r && r.owner); });
+  }
+  mapNames().forEach(function(n){ add(n); add(ruOf(n)); });
+  (extra || []).forEach(add);
+  return set;
+}
+/* Регионы: G.regions сценария, REGION_COUNTRIES и полигоны текущей карты. Страны из глобальных справочников регионами НЕ считаются. */
+function knownRegions(){
+  var set = {}; var add = function(n){ if (n) set[String(n).toLowerCase()] = String(n); };
+  if (typeof G !== 'undefined' && G){
+    (G.regions || []).forEach(function(r){ add(r && r.name); });
+  }
+  var rc = gv('typeof REGION_COUNTRIES!=="undefined"?REGION_COUNTRIES:null'); if (rc) Object.keys(rc).forEach(add);
+  mapNames().forEach(function(n){ add(n); add(ruOf(n)); });
+  return set;
+}
+function depthOf(x, d){ if (d > 7) return d; if (x && typeof x === 'object'){ var mx = d; Object.keys(x).forEach(function(k){ var v = depthOf(x[k], d + 1); if (v > mx) mx = v; }); return mx; } return d; }
+function clip(v, n){ return String(v).slice(0, n); }
+
+/* Возвращает {ok, errors, warnings, clean}. errors → ответ отклоняется целиком.
+   Неизвестные страны/регионы/маркеры отбрасываются (warnings) ДО применения; состояние не трогается. */
+function validateAIResponse(res, opts){
+  var errors = [], warnings = [], clean = {};
+  if (!isObj(res)) return { ok:false, errors:['Ответ ИИ — не JSON-объект'], warnings:[], clean:null };
+  opts = opts || {};
+  var size = 0; try { size = JSON.stringify(res).length; } catch(e){ return { ok:false, errors:['Ответ нельзя сериализовать (циклическая структура)'], warnings:[], clean:null }; }
+  if (size > 200000) return { ok:false, errors:['Ответ слишком большой (' + size + ' символов)'], warnings:[], clean:null };
+  if (depthOf(res, 0) > 6) return { ok:false, errors:['Слишком глубокая вложенность ответа'], warnings:[], clean:null };
+  var stats = (typeof G !== 'undefined' && G && G.stats) ? G.stats : null;
+  var countries = knownCountries();
+  var regions = knownRegions();
+
+  ['narrative','interpreted_action','news_report','intelligence_report','image_prompt'].forEach(function(k){
+    if (res[k] == null) return;
+    if (typeof res[k] !== 'string'){ errors.push(k + ': ожидается строка'); return; }
+    clean[k] = clip(res[k], k === 'image_prompt' ? MAX.prompt : MAX.text);
+  });
+
+  if (res.changes != null){
+    if (!isObj(res.changes)) errors.push('changes: ожидается объект');
+    else {
+      clean.changes = {};
+      Object.keys(res.changes).forEach(function(k){
+        var d = res.changes[k];
+        if (stats && !(k in stats)){ warnings.push('changes: неизвестный показатель «' + k + '»'); return; }
+        if (typeof d === 'string' && d.trim() !== '' && isFinite(Number(d))) d = Number(d);
+        if (typeof d !== 'number' || !isFinite(d)){ errors.push('changes.' + k + ': не число'); return; }
+        var lim = k === 'treasury' ? 1e6 : 50;
+        if (Math.abs(d) > lim){ warnings.push('changes.' + k + ': ' + d + ' ограничено до ±' + lim); d = Math.max(-lim, Math.min(lim, d)); }
+        clean.changes[k] = d;
+      });
+    }
+  }
+
+  if (res.relations != null){
+    if (!isObj(res.relations)) errors.push('relations: ожидается объект');
+    else {
+      clean.relations = {};
+      Object.keys(res.relations).forEach(function(k){
+        var d = res.relations[k];
+        if (!(String(k).toLowerCase() in countries)){ warnings.push('relations: неизвестная страна «' + k + '» отброшена'); return; }
+        if (typeof d !== 'number' || !isFinite(d)){ errors.push('relations.' + k + ': не число'); return; }
+        clean.relations[countries[String(k).toLowerCase()]] = Math.max(-100, Math.min(100, d));
+      });
+    }
+  }
+
+  if (res.territory != null){
+    if (!Array.isArray(res.territory)) errors.push('territory: ожидается массив');
+    else {
+      clean.territory = [];
+      res.territory.forEach(function(t, i){
+        if (!isObj(t) || typeof t.region !== 'string' || typeof t.owner !== 'string'){ errors.push('territory[' + i + ']: нужны строки region и owner'); return; }
+        var rk = t.region.trim(), ok = t.owner.trim();
+        if (!(rk.toLowerCase() in regions)){ warnings.push('territory: неизвестный регион «' + rk + '» отброшен'); return; }
+        if (!(ok.toLowerCase() in countries)){ warnings.push('territory: неизвестный владелец «' + ok + '» отброшен'); return; }
+        clean.territory.push({ region: regions[rk.toLowerCase()], owner: countries[ok.toLowerCase()] });
+      });
+    }
+  }
+
+  if (res.map_markers != null){
+    if (!Array.isArray(res.map_markers)) errors.push('map_markers: ожидается массив');
+    else {
+      clean.map_markers = [];
+      res.map_markers.slice(0, 30).forEach(function(m, i){
+        if (!isObj(m) || typeof m.type !== 'string'){ warnings.push('map_markers[' + i + '] отброшен'); return; }
+        if (m.type === 'arrow') return; // стрелки в игре отключены
+        if (MARKER_TYPES.indexOf(m.type) < 0){ warnings.push('map_markers: неизвестный тип «' + clip(m.type, 20) + '»'); return; }
+        var o = { type: m.type };
+        ['target','toward','label','color','icon'].forEach(function(f){ if (typeof m[f] === 'string') o[f] = clip(m[f], MAX.short); });
+        if (typeof m.expires === 'number' && isFinite(m.expires)) o.expires = Math.max(1, Math.min(30, Math.round(m.expires)));
+        clean.map_markers.push(o);
+      });
+    }
+  }
+
+  if (res.events != null){
+    if (!Array.isArray(res.events)) errors.push('events: ожидается массив');
+    else {
+      clean.events = [];
+      res.events.slice(0, 20).forEach(function(ev, i){
+        if (typeof ev === 'string'){ if (ev.trim()) clean.events.push(clip(ev.trim(), MAX.event)); }
+        else if (isObj(ev) && typeof ev.text === 'string'){
+          var ty = typeof ev.type === 'string' && /^[a-zA-Zа-яА-Я_\- ]{1,30}$/.test(ev.type) ? ev.type : 'general';
+          clean.events.push({ text: clip(ev.text, MAX.event), type: ty });
+        } else warnings.push('events[' + i + '] отброшен');
+      });
+    }
+  }
+
+  // ---- поля других модулей: схемы по реальному использованию ----
+  var BAD = { '__proto__':1, 'constructor':1, 'prototype':1 };
+  function leader(o, label){
+    if (!isObj(o)){ warnings.push(label + ': ожидается объект'); return null; }
+    var l = {};
+    ['name','title','party'].forEach(function(f){ if (typeof o[f] === 'string') l[f] = clip(o[f], 120); });
+    if (typeof o.bio === 'string') l.bio = clip(o.bio, 600);
+    if (typeof o.born === 'number' && isFinite(o.born) && o.born >= 1000 && o.born <= 2100) l.born = Math.round(o.born);
+    return Object.keys(l).length ? l : null;
+  }
+  if (res.new_leaders != null){
+    if (!isObj(res.new_leaders)) warnings.push('new_leaders: ожидается объект — поле отброшено');
+    else {
+      var nl = {}, cnt = 0;
+      Object.keys(res.new_leaders).forEach(function(k){
+        if (BAD[k] || cnt >= 20) return;
+        if (!(String(k).toLowerCase() in countries)){ warnings.push('new_leaders: неизвестная страна «' + clip(k, 40) + '» отброшена'); return; }
+        var l = leader(res.new_leaders[k], 'new_leaders.' + clip(k, 30)); if (l){ nl[countries[String(k).toLowerCase()]] = l; cnt++; }
+      });
+      clean.new_leaders = nl;
+    }
+  }
+  if (res.new_leader != null){ var l1 = leader(res.new_leader, 'new_leader'); if (l1) clean.new_leader = l1; }
+  if (res.civil_war != null){
+    if (!isObj(res.civil_war)) warnings.push('civil_war: ожидается объект — поле отброшено');
+    else {
+      var cw = {};
+      Object.keys(res.civil_war).forEach(function(k){
+        if (BAD[k]) return;
+        var v = res.civil_war[k];
+        if (k === 'territory'){
+          if (!Array.isArray(v)){ warnings.push('civil_war.territory: ожидается массив'); return; }
+          cw.territory = [];
+          v.slice(0, 50).forEach(function(n){
+            if (typeof n === 'string' && n.trim().toLowerCase() in regions) cw.territory.push(regions[n.trim().toLowerCase()]);
+            else warnings.push('civil_war.territory: неизвестный регион отброшен');
+          });
+        } else if (typeof v === 'string') cw[k] = clip(v, 200);
+        else if (typeof v === 'number' && isFinite(v)) cw[k] = v;
+        else if (typeof v === 'boolean') cw[k] = v;
+        else warnings.push('civil_war.' + clip(k, 30) + ': неподдерживаемый тип');
+      });
+      clean.civil_war = cw;
+    }
+  }
+  if (res.unrest_cause != null){ if (typeof res.unrest_cause === 'string') clean.unrest_cause = clip(res.unrest_cause, 200); else warnings.push('unrest_cause отброшен'); }
+  if (res.unrest_change != null){
+    var uc = Number(res.unrest_change);
+    if (typeof res.unrest_change !== 'boolean' && isFinite(uc)) clean.unrest_change = Math.max(-100, Math.min(100, uc)); else warnings.push('unrest_change отброшен');
+  }
+  ['breaking_news','front_report'].forEach(function(k){
+    if (res[k] == null) return;
+    if (!Array.isArray(res[k])){ warnings.push(k + ': ожидается массив — поле отброшено'); return; }
+    clean[k] = [];
+    res[k].slice(0, 20).forEach(function(it){
+      if (typeof it === 'string') clean[k].push(clip(it, MAX.event));
+      else if (isObj(it)){
+        var o = {};
+        Object.keys(it).forEach(function(f){
+          if (BAD[f]) return;
+          var v = it[f];
+          if (typeof v === 'string') o[f] = clip(v, MAX.event);
+          else if (typeof v === 'number' && isFinite(v)) o[f] = v;
+        });
+        clean[k].push(o);
+      }
+    });
+  });
+  var KNOWN = ['narrative','interpreted_action','news_report','intelligence_report','image_prompt','changes','relations','territory','map_markers','events','new_leaders','new_leader','civil_war','unrest_cause','unrest_change','breaking_news','front_report'];
+  Object.keys(res).forEach(function(k){ if (KNOWN.indexOf(k) < 0 && !BAD[k]) warnings.push('неподдерживаемое поле «' + clip(k, 30) + '» отброшено'); });
+  return { ok: errors.length === 0, errors: errors, warnings: warnings, clean: errors.length ? null : clean };
+}
+
+/* ЕДИНЫЙ механизм смены владельца: G.regions, G.countryOwners и G.occupied меняются согласованно */
+function PAX_setTerritoryOwner(region, owner){
+  if (!G) return false;
+  region = String(region).trim(); owner = String(owner).trim();
+  if (!region || !owner) return false;
+  if (!G.countryOwners) G.countryOwners = {};
+  if (!G.occupied) G.occupied = {};
+  var keys = {}; keys[region] = 1; keys[region.toLowerCase()] = 1;
+  var en = (typeof findCanonicalName === 'function') ? findCanonicalName(region) : '';
+  if (en){ keys[en] = 1; keys[en.toLowerCase()] = 1; }
+  if (typeof enOf === 'function'){ var e2 = enOf(region); if (e2) keys[e2] = 1; }
+  if (typeof RU_NAMES !== 'undefined' && RU_NAMES[region]) keys[RU_NAMES[region]] = 1;
+  Object.keys(keys).forEach(function(k){ G.countryOwners[k] = owner; });
+  if (typeof enOf === 'function') G.occupied[enOf(region)] = owner;
+  var found = false;
+  (G.regions || (G.regions = [])).forEach(function(r){ if (r && r.name === region){ r.owner = owner; found = true; } });
+  if (!found){
+    // регион известен валидатору, но отсутствует в G.regions — добавляем только по каноническому имени
+    G.regions.push({ name: region, owner: owner });
+  }
+  return true;
+}
+window.PAX_setTerritoryOwner = PAX_setTerritoryOwner;
+
+var gated = (typeof WeakSet !== 'undefined') ? new WeakSet() : null, lastSig = '', prevSig = '';
+function PAX_gateAIResponse(res){
+  if (res && typeof res === 'object' && gated && gated.has(res)) return res;
+  var v = validateAIResponse(res);
+  if (!v.ok){
+    console.warn('[PAX validate] отклонено:', v.errors);
+    try { toast('Ответ ИИ отклонён: ' + v.errors.slice(0, 2).join('; ')); } catch(e){}
+    return null;
+  }
+  if (v.warnings.length){ console.warn('[PAX validate]', v.warnings); }
+  var sig = (G ? G.date + '|' + G.turn + '|' : '') + JSON.stringify(v.clean);
+  if (sig === lastSig){ try { toast('Этот ответ уже применён'); } catch(e){} return null; } // защита от двойного применения
+  prevSig = lastSig; lastSig = sig;
+  if (gated) gated.add(v.clean);
+  return v.clean;
+}
+/* Снимок состояния G для отката: восстанавливаются только JSON-совместимые поля; идентичность объекта G сохраняется */
+function PAX_snapshot(){
+  var keys = Object.keys(G), data = {};
+  keys.forEach(function(k){ var t = typeof G[k]; if (t === 'function' || t === 'undefined') return; try { data[k] = JSON.parse(JSON.stringify(G[k])); } catch(e){ throw new Error('Снимок G невозможен: поле «' + k + '» не сериализуется'); } });
+  return { keys: keys, data: data };
+}
+function PAX_restore(snap){
+  Object.keys(G).forEach(function(k){ if (snap.keys.indexOf(k) < 0) delete G[k]; });
+  Object.keys(snap.data).forEach(function(k){ G[k] = snap.data[k]; });
+}
+window.PAX_snapshot = PAX_snapshot; window.PAX_restore = PAX_restore;
+window.validateAIResponse = validateAIResponse;
+window.PAX_gateAIResponse = PAX_gateAIResponse;
+
+if (typeof applyResponseDataCore === 'function'){
+  var _prev = applyResponseDataCore;
+  window.applyResponseDataCore = applyResponseDataCore = function(res){
+    var c = PAX_gateAIResponse(res);
+    if (!c) return;
+    var snap;
+    try { snap = PAX_snapshot(); } catch(e){ lastSig = prevSig; console.error(e); try { toast('Ответ ИИ не применён: ' + e.message); } catch(_){} return; }
+    try { return _prev.call(this, c); }
+    catch(e){
+      PAX_restore(snap); lastSig = prevSig; // откат G; повторная попытка снова возможна
+      console.error('[PAX apply] ошибка применения, состояние G восстановлено:', e);
+      try { toast('Ошибка применения ответа ИИ: изменения откатены, можно повторить'); } catch(_){}
+      throw e;
+    }
+  };
+}
+
+/* ---- пароли: PBKDF2-SHA256, индивидуальная соль ---- */
+function hex(buf){ return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join(''); }
+async function derive(p, saltBytes, iter){
+  var k = await crypto.subtle.importKey('raw', new TextEncoder().encode(p), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name:'PBKDF2', hash:'SHA-256', salt: saltBytes, iterations: iter }, k, 256));
+}
+window.PAX_pbkdf2New = async function(p){
+  if (!(window.crypto && crypto.subtle)) throw new Error('Безопасное хеширование недоступно: откройте игру по HTTPS или localhost');
+  var salt = crypto.getRandomValues(new Uint8Array(16)), iter = 210000;
+  return { pass: await derive(p, salt, iter), salt: hex(salt), iter: iter, kdf: 'pbkdf2', hashed: true };
+};
+var SALT_RE=/^[0-9a-f]{32}$/, HASH64=/^[0-9a-f]{64}$/, ITER_MIN=100000, ITER_MAX=1000000;
+window.PAX_pbkdf2Check = async function(p, u){
+  // повреждённый профиль → false, без исключений
+  if (typeof p !== 'string' || p === '' || !u || typeof u !== 'object') return false;
+  if (typeof u.salt !== 'string' || !SALT_RE.test(u.salt)){ console.warn('[PAX pbkdf2] некорректная соль'); return false; }
+  if (typeof u.pass !== 'string' || !HASH64.test(u.pass)){ console.warn('[PAX pbkdf2] некорректный хеш'); return false; }
+  var iter = u.iter === undefined ? 210000 : u.iter;
+  if (typeof iter !== 'number' || !isFinite(iter) || Math.floor(iter) !== iter || iter < ITER_MIN || iter > ITER_MAX){ console.warn('[PAX pbkdf2] недопустимое число итераций'); return false; }
+  try {
+    var salt = new Uint8Array(u.salt.match(/../g).map(function(h){ return parseInt(h, 16); }));
+    var h = await derive(p, salt, iter), a2 = h, b2 = u.pass, d = a2.length ^ b2.length;
+    for (var i = 0; i < a2.length && i < b2.length; i++) d |= a2.charCodeAt(i) ^ b2.charCodeAt(i);
+    return d === 0;
+  } catch(e){ console.warn('[PAX pbkdf2]', e); return false; }
+};
+})();
+
+</script>
+
 <script>if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+<script src="army.js"></script>
+<script src="newsimg.js"></script>
 </body>
 </html>
