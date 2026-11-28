@@ -8434,7 +8434,7 @@ function render(){
     ['🔥','Недовольство', G.unrest.level, Unrest.cls(G.unrest), true]
   ];
   document.getElementById('ui-stats').innerHTML = list.map(function(st){
-    return '<div class="stat' + (st[4] ? ' clickable" onclick="Unrest.openTab()" title="Открыть вкладку «Народ»' : '') + '"><span class="label">' + st[0] + ' ' + st[1] + '</span>' +
+    return '<div class="stat' + (st[4] ? ' clickable" onclick="Unrest.openTab()" title="Открыть вкладку «Народ»' : (st[1]==='Армия' ? ' clickable" onclick="window.VESTARA_ARMY&&VESTARA_ARMY.open()" title="Открыть армию' : '')) + '"><span class="label">' + st[0] + ' ' + st[1] + '</span>' +
       '<span class="value ' + st[3] + '">' + st[2] + '</span></div>';
   }).join('');
 
@@ -13532,14 +13532,11 @@ function advice(p){var g=G.gov,m=g.mil,x=g.x,s=G.stats,rel=G.relations[p.target]
 function draw(){var el=$('wpBody');if(!el||$('wpModal').classList.contains('hidden'))return;var P=plans();if(!P){el.innerHTML='<div class="gv-c">Начните игру</div>';return}
  var ar=G.gov.x.ar,rel=Object.keys(G.relations||{});
  el.innerHTML='<div class="gv-c" style="font-size:12px;color:var(--dim)">⚔️ Военный министр готовит планы. Наступление: обведите линией территорию, которую нужно захватить — армии пойдут вдоль контура. Оборона — синяя зона. Армии наступательного плана автоматически выдвигаются к границе цели.</div>'+
- (P.length?P.map(function(p,i){return'<div class="gv-c"><div class="gv-r" style="border:none"><b>'+(p.type==='off'?'🗡 Наступление':'🛡 Оборона')+' · '+p.target+'</b><button class="danger" data-wd="'+i+'" style="padding:4px 9px">✕</button></div><div style="font-size:12px;color:var(--dim)">'+(p.note?p.note+'<br>':'')+(p.geoText?'🗺 '+p.geoText+'<br>':'')+'Армии: '+(p.arm.map(function(a){return ar[a].n}).join(', ')||'не назначены')+'</div><div style="font-size:12px;margin-top:6px">🎩 Министр: '+advice(p)+'</div></div>'}).join(''):'<div class="gv-c">Планов пока нет</div>')+
- '<div class="gv-c"><h4>Новый план</h4><div class="gv-r"><span>Тип</span><select id="wpT"><option value="off">🗡 Наступление</option><option value="def">🛡 Оборона</option></select></div>'+
- '<div class="gv-r"><span>Цель / регион</span><span style="display:flex;gap:6px"><input id="wpG" list="wpL" style="width:150px" placeholder="Страна"><button id="wpPick" style="padding:5px 9px">🎯 На карте</button></span></div><div class="gv-r"><span>Стратегия</span><span><button id="wpStrat" style="padding:5px 9px">🗺 Стратегическая карта</button></span></div><div id="wpGeoInfo" style="font-size:12px;color:var(--dim);margin:2px 0 6px">'+geoInfo()+'</div><datalist id="wpL">'+rel.map(function(r){return'<option value="'+r+'">'}).join('')+'</datalist>'+
- '<div class="gv-r"><span>Армии</span><span>'+ar.map(function(a,i){return'<label style="margin-right:8px"><input type="checkbox" class="wpA" value="'+i+'" style="width:auto"> '+(i+1)+'</label>'}).join('')+'</span></div>'+
- '<input id="wpN" placeholder="Заметка / замысел операции" style="width:100%;margin:8px 0"><button class="primary" id="wpAdd" style="width:100%">Утвердить план</button></div>'}
+ (P.length?P.map(function(p,i){return'<div class="gv-c"><div class="gv-r" style="border:none"><b>'+(p.type==='off'?(p.kind==='counter'?'🔄 Контрнаступление':'🗡 Наступление'):'🛡 Оборона')+' · '+p.target+'</b><button class="danger" data-wd="'+i+'" style="padding:4px 9px">✕</button></div><div style="font-size:12px;color:var(--dim)">'+(p.note?p.note+'<br>':'')+(p.geoText?'🗺 '+p.geoText+'<br>':'')+'Армии: '+(p.arm.map(function(a){return ar[a].n}).join(', ')||'не назначены')+(window.VESTARA_ARMY&&VESTARA_ARMY.planStatus?VESTARA_ARMY.planStatus(p):'')+'</div><div style="font-size:12px;margin-top:6px">🎩 Министр: '+advice(p)+'</div></div>'}).join(''):'<div class="gv-c">Планов пока нет</div>')+
+ '<div class="gv-c"><button class="primary" id="wpStrat" style="width:100%">🗺 Новый план на стратегической карте</button><div style="font-size:12px;color:var(--dim);margin-top:6px">Наступление, контрнаступление и оборона создаются только на стратегической карте: выберите тип, отметьте землю, назначьте армии и нажмите «Утвердить план».</div></div>'}
 function add(){if(!can())return;var P=plans(),t=$('wpG').value.trim();if(!t)return toast('Укажите цель');
- var p={type:$('wpT').value,target:t,note:$('wpN').value.trim(),arm:[].slice.call(document.querySelectorAll('.wpA:checked')).map(function(c){return+c.value}),turn:G.turn};if(pendingGeo&&pendingGeo.type===p.type){p.geo=pendingGeo;p.geoText=pendingGeo.text}pendingGeo=null;
- P.push(p);if(p.type==='off')p.arm.forEach(function(a){G.gov.x.ar[a].f=t});G.news.unshift({id:'wp_'+Date.now(),date:G.date,text:'Генштаб утвердил план: '+(p.type==='off'?'наступление на ':'оборона против ')+t,type:'general'});save()}
+ var wv=$('wpT').value,p={id:'pl'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),type:wv==='def'?'def':'off',kind:wv,target:t,note:$('wpN').value.trim(),arm:[].slice.call(document.querySelectorAll('.wpA:checked')).map(function(c){return+c.value}),turn:G.turn};if(pendingGeo&&pendingGeo.type===p.type){p.geo=pendingGeo;p.geoText=pendingGeo.text}pendingGeo=null;
+ P.push(p);if(p.type==='off')p.arm.forEach(function(a){G.gov.x.ar[a].f=t});G.news.unshift({id:'wp_'+Date.now(),date:G.date,text:'Генштаб утвердил план: '+(p.type==='off'?(p.kind==='counter'?'контрнаступление против ':'наступление на '):'оборона против ')+t,type:'general'});save()}
 function pick(){if(!window.map)return toast('Карта не готова');$('wpModal').classList.add('hidden');toast('Нажмите на страну на карте');
  map.once('click',function(e){var hit=null;try{geoLayer.eachLayer(function(l){if(!hit&&l.feature&&l.getBounds().contains(e.latlng)&&turf.booleanPointInPolygon(turf.point([e.latlng.lng,e.latlng.lat]),l.feature))hit=l.feature.properties.NAME})}catch(x){}
   $('wpModal').classList.remove('hidden');draw();if(hit){$('wpG').value=hit;toast('Цель: '+hit)}else toast('Здесь нет страны')})}
@@ -13555,7 +13552,7 @@ function open(){if(!G)return toast('Начните игру');plans();$('wpModal
 function close(){$('wpModal').classList.add('hidden')}
 var _r=window.render;window.render=function(){_r.apply(this,arguments);try{drawMap();vis()}catch(e){}};
 var _h=buildHistory;buildHistory=function(){var t=_h.apply(this,arguments),P=G&&G.gov&&G.gov.plans;if(!P||!P.length)return t;
- return t+'ПЛАНЫ ВОЕННОГО МИНИСТРА: '+P.map(function(p){return(p.type==='off'?'наступление на ':'оборона против ')+p.target+(p.note?' ('+p.note+')':'')+(p.geoText?' ['+p.geoText+']':'')}).join('; ')+'. Учитывай их при описании хода.\n\n'};
+ return t+'ПЛАНЫ ВОЕННОГО МИНИСТРА: '+P.map(function(p){return(p.type==='off'?(p.kind==='counter'?'контрнаступление против ':'наступление на '):'оборона против ')+p.target+(p.note?' ('+p.note+')':'')+(p.geoText?' ['+p.geoText+']':'')}).join('; ')+'. Учитывай их при описании хода.\n\n'};
 function vis(){var s=$('secret-role-select'),b=$('btn-wplans');if(!s)return;if(!b){b=document.createElement('button');b.id='btn-wplans';b.textContent='📋 Планы войны';b.style.cssText='width:100%;margin-top:6px;display:none';b.onclick=open;s.parentNode.insertBefore(b,s.nextSibling);s.addEventListener('change',vis)}b.style.display=s.value==='military'?'block':'none'}
 var h=document.querySelector('.header-actions');if(h){var hb=document.createElement('button');hb.title='Планы войны';hb.textContent='📋';hb.onclick=open;h.insertBefore(hb,h.firstChild)}
 /* ===== Стратегическая карта: точная отметка, где наступать и где обороняться ===== */
@@ -13601,12 +13598,12 @@ function stCss(){if($('wpStratCss'))return;var c=document.createElement('style')
  document.head.appendChild(c)}
 function stEnsure(){var m=$('wpStratModal');if(m)return m;stCss();m=document.createElement('div');m.id='wpStratModal';m.className='hidden';
  m.innerHTML='<div class="st-bar"><b id="stTitle">🗺 Стратегическая карта</b><span class="sp"></span>'+
-  '<button data-m="off">🗡 Наступление</button><button data-m="def">🛡 Оборона</button><button data-a="pen">✏️ Рисовать</button>'+
+  '<button data-m="off">🗡 Наступление</button><button data-m="counter">🔄 Контрнаступление</button><button data-m="def">🛡 Оборона</button><button data-a="pen">✏️ Рисовать</button>'+
   '<button data-a="undo">↶ Отменить</button><button data-a="clear">🗑 Очистить</button><button data-a="line">➕ Новый рубеж</button>'+
   '<button data-a="zi">＋</button><button data-a="zo">－</button><button data-a="world">🌍</button><button data-a="me">📍 Моя страна</button></div>'+
   '<div id="stHint"></div><div id="stWrap"><svg id="stSvg" xmlns="http://www.w3.org/2000/svg"><g id="stMap"></g><g id="stOv"></g></svg><div id="stRead">Наведите или коснитесь карты</div><div id="stCap"></div></div>'+
-  '<div class="st-foot"><label id="stRadW">Радиус зоны <input type="range" id="stRad" min="80" max="700" step="10" value="250" style="width:130px"> <b id="stRadV">250 км</b></label><span class="sp" style="flex:1"></span>'+
-  '<button class="st-bar-btn" data-a="cancel" style="padding:8px 14px;border-radius:9px">Отмена</button><button class="primary" data-a="apply" style="padding:8px 16px;border-radius:9px;border:none;background:#d4af37;color:#1a1304;font-weight:700;cursor:pointer">✔ Применить к плану</button></div>';
+  '<div class="st-foot"><span id="stArms" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap"></span><input id="stNote" placeholder="Замысел операции" style="min-width:130px;flex:1;padding:6px 8px;border-radius:8px"><label id="stRadW">Радиус зоны <input type="range" id="stRad" min="80" max="700" step="10" value="250" style="width:130px"> <b id="stRadV">250 км</b></label><span class="sp" style="flex:1"></span>'+
+  '<button class="st-bar-btn" data-a="cancel" style="padding:8px 14px;border-radius:9px">Отмена</button><button class="primary" data-a="apply" style="padding:8px 16px;border-radius:9px;border:none;background:#d4af37;color:#1a1304;font-weight:700;cursor:pointer">✔ Утвердить план</button></div>';
  document.body.appendChild(m);stBind(m);return m}
 function stSetVB(){var wr=$('stWrap'),svg=$('stSvg');if(!wr||!svg)return;var cw=wr.clientWidth||800,ch=wr.clientHeight||500,asp=ch/cw;
  ST.w=Math.max(6,Math.min(380,ST.w));var h=ST.w*asp;ST.cx=Math.max(-190,Math.min(190,ST.cx));ST.cy=Math.max(-170,Math.min(170,ST.cy));
@@ -13663,9 +13660,9 @@ function stRedrawMap(){var m=$('stMap');if(!m)return;var v=stView(),mx=v.x1-v.x0
  m.innerHTML=h;ST.rv=c}
 function stHint(){var el=$('stHint');stCap();var pb=document.querySelector('#wpStratModal [data-a="pen"]');
  if(pb){pb.style.display=ST.mode==='off'?'':'none';pb.classList.toggle('on',!!ST.pen);pb.textContent=ST.pen?'✏️ Рисую контур':'✋ Двигаю карту'}$('stRadW').style.display=ST.mode==='def'?'flex':'none';
- [].forEach.call(document.querySelectorAll('#wpStratModal [data-m]'),function(b){b.classList.toggle('on',b.dataset.m===ST.mode)});
+ [].forEach.call(document.querySelectorAll('#wpStratModal [data-m]'),function(b){b.classList.toggle('on',b.dataset.m===(ST.kind||ST.mode))});
  document.querySelector('#wpStratModal [data-a="line"]').style.display=ST.mode==='def'?'':'none';
- $('stTitle').textContent=ST.mode==='off'?'🗡 Где наступать':'🛡 Где обороняться';
+ $('stTitle').textContent=ST.kind==='counter'?'🔄 Где контрнаступать':ST.mode==='off'?'🗡 Где наступать':'🛡 Где обороняться';
  el.textContent=ST.mode==='off'?(ST.cur?'Теперь коснитесь точки, КУДА направлен удар (конец стрелки).':ST.pen?'Обведите линией территорию, которую нужно захватить: начните со своей позиции и ведите линию вокруг цели — контур замкнётся сам, внутри подсветятся захватываемые земли. Армии пойдут вдоль линии. Двигать карту: двумя пальцами, Shift+мышь или кнопка «✋». До 4 контуров.':'Режим перемещения карты. Нажмите «✋ Двигаю карту» ещё раз, чтобы снова обводить территорию.')
   :'Касайтесь карты, чтобы поставить опорные точки рубежа обороны (линия). Одна точка — круговая зона заданного радиуса. «Новый рубеж» начинает следующую линию.'}
 function stClick(q){var ll=stLL(q);
@@ -13706,7 +13703,7 @@ function stFinishStroke(last){var s=ST.stroke;ST.stroke=null;if(!s){stOv();retur
  stHint();stOv()}
 function stBind(m){var svg=$('stSvg'),ptrs={},moved=0,start=null,lastD=0,strokeOK=false,startLL=null,lastPx=null;
  m.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
-  if(b.dataset.m){ST.mode=b.dataset.m;ST.cur=null;stFinishLine();stHint();stOv();return}
+  if(b.dataset.m){ST.kind=b.dataset.m;ST.mode=b.dataset.m==='def'?'def':'off';ST.cur=null;stFinishLine();stHint();stOv();return}
   var a=b.dataset.a;
   if(a==='pen'){ST.pen=!ST.pen;ST.stroke=null;ST.cur=null;stHint();stOv()}
   else if(a==='undo'){if(ST.mode==='off'){if(ST.cur)ST.cur=null;else ST.axes.pop()}else{if(ST.curLine.length)ST.curLine.pop();else ST.lines.pop()}stHint();stOv()}
@@ -13751,14 +13748,18 @@ function stApply(){stFinishLine();var n=ST.mode==='off'?ST.axes.length:ST.lines.
  var geo={type:ST.mode,axes:ST.mode==='off'?ST.axes.slice():[],lines:ST.mode==='def'?ST.lines.slice():[],text:stText()},tgt=null;
  if(ST.mode==='off'){var own=(typeof G!=='undefined'&&G)?G.player:'';ST.axes.forEach(function(a){var r,j;if(!tgt&&a.regions){var fr=a.regions.filter(function(x){return!x.own&&x.n!==own});if(fr.length)tgt=fr[0].n}if(tgt)return;r=regionAt(a.to[0],a.to[1]);if(r&&r!==own&&!tgt)tgt=r;
   if(!tgt&&a.path)for(j=a.path.length-1;j>=0&&!tgt;j-=Math.max(1,Math.floor(a.path.length/10))){r=regionAt(a.path[j][0],a.path[j][1]);if(r&&r!==own)tgt=r}});if(!tgt){var la=ST.axes[ST.axes.length-1];tgt=regionAt(la.to[0],la.to[1])}}else{var p0=ST.lines[0].pts[0];tgt=regionAt(p0[0],p0[1])}
- ST.pending=geo;ST.pendingTarget=tgt;if(ST.cb){var cb=ST.cb;ST.cb=null;$('wpStratModal').classList.add('hidden');toast('Нанесено на карту: '+n+(tgt?' · цель: '+tgt:''));cb.done&&cb.done(geo,tgt);return}pendingGeo=geo;
- $('wpStratModal').classList.add('hidden');$('wpModal').classList.remove('hidden');draw();
- if(ST.form){ST.form.t=geo.type;if(tgt)ST.form.g=tgt}stRestore();toast('Нанесено на карту: '+n+(ST.mode==='off'?' напр.':' рубеж(а)')+(tgt?' · цель: '+tgt:''))}
-function openStrat(){ST.cb=null;if(!window.geoLayer||!geoLayer.eachLayer)return toast('Карта ещё не загружена');
- var arm=[].slice.call(document.querySelectorAll('.wpA:checked')).map(function(c){return c.value});
- ST.form={n:($('wpN')||{}).value||'',g:($('wpG')||{}).value||'',t:($('wpT')||{}).value||'off',arm:arm};
- var m=stEnsure();ST.mode=ST.form.t==='def'?'def':'off';ST.axes=[];ST.lines=[];ST.cur=null;ST.curLine=[];
- if(pendingGeo&&pendingGeo.type===ST.mode){ST.axes=(pendingGeo.axes||[]).slice();ST.lines=(pendingGeo.lines||[]).map(function(l){return{pts:l.pts.slice(),r:l.r}})}
+ ST.pending=geo;ST.pendingTarget=tgt;if(ST.cb){var cb=ST.cb;ST.cb=null;$('wpStratModal').classList.add('hidden');toast('Нанесено на карту: '+n+(tgt?' · цель: '+tgt:''));cb.done&&cb.done(geo,tgt);return}stCreatePlan(geo,tgt)}
+function stArmsFill(){var el=$('stArms');if(!el)return;var ar=(G&&G.gov&&G.gov.x&&G.gov.x.ar)||[];el.innerHTML='Армии: '+ar.map(function(x,i){return'<label style="margin-right:6px"><input type="checkbox" class="stA" value="'+i+'" style="width:auto"> '+(i+1)+'</label>'}).join('')}
+function stMode(plan){var d=plan?'':'none';['stArms','stNote'].forEach(function(id){var e=$(id);if(e)e.style.display=d});var ab=document.querySelector('#wpStratModal [data-a="apply"]');if(ab)ab.textContent=plan?'✔ Утвердить план':'✔ Применить к плану'}
+function stCreatePlan(geo,tgt){if(!can())return;var P=plans(),ar=G.gov.x.ar;
+ if(!tgt){toast('Не удалось определить цель: отметьте территорию противника');return}
+ var kind=ST.kind||geo.type,arm=[].slice.call(document.querySelectorAll('#stArms .stA:checked')).map(function(c){return+c.value});
+ var p={id:'pl'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),type:geo.type,kind:kind,target:tgt,note:(($('stNote')||{}).value||'').trim(),arm:arm,turn:G.turn,geo:geo,geoText:geo.text};
+ P.push(p);if(p.type==='off')arm.forEach(function(a){if(ar[a])ar[a].f=tgt});
+ G.news.unshift({id:'wp_'+Date.now(),date:G.date,text:'Генштаб утвердил план: '+(p.type==='off'?(kind==='counter'?'контрнаступление против ':'наступление на '):'оборона против ')+tgt,type:'general'});
+ $('wpStratModal').classList.add('hidden');$('wpModal').classList.remove('hidden');toast('План утверждён: '+(p.type==='off'?'':'оборона · ')+tgt);save()}
+function openStrat(){ST.cb=null;if(!window.geoLayer||!geoLayer.eachLayer)return toast('Карта ещё не загружена');if(!can())return;
+ var m=stEnsure();ST.form=null;ST.kind='off';ST.mode='off';ST.axes=[];ST.lines=[];ST.cur=null;ST.curLine=[];stArmsFill();stMode(true);if($('stNote'))$('stNote').value='';
  $('wpModal').classList.add('hidden');m.classList.remove('hidden');stRedrawMap();stHint();
  var c=null;try{c=getCountryCenter(G.player)}catch(e){}
  setTimeout(function(){if(c)stFocus(c[0],c[1],110);else stFocus(25,10,360);stOv()},30)}
@@ -13773,7 +13774,7 @@ function drawGeo(p){var g=p.geo;
   else{(window.PAXFX?PAXFX(L.polyline(ln.pts,{color:'#5a9bd4',weight:12,opacity:.18}),'w'):L.polyline(ln.pts,{color:'#5a9bd4',weight:12,opacity:.18})).addTo(layer);L.polyline(ln.pts,{color:'#7db8ee',weight:3,dashArray:'2 7',lineCap:'round'}).addTo(layer).bindTooltip(tip)}
   L.marker(ln.pts[0],{icon:L.divIcon({className:'',html:'<div class="wp-shield">🛡</div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(layer)})}}
 
-function pickGeo(o){if(!window.geoLayer||!geoLayer.eachLayer)return toast('Карта ещё не загружена');var m=stEnsure();ST.cb=o;ST.form=null;ST.mode=o.mode==='def'?'def':'off';ST.axes=[];ST.lines=[];ST.cur=null;ST.curLine=[];var g=o.geo;
+function pickGeo(o){if(!window.geoLayer||!geoLayer.eachLayer)return toast('Карта ещё не загружена');var m=stEnsure();ST.cb=o;ST.form=null;ST.mode=o.mode==='def'?'def':'off';ST.kind=ST.mode;stMode(false);ST.axes=[];ST.lines=[];ST.cur=null;ST.curLine=[];var g=o.geo;
  if(g&&g.type===ST.mode){ST.axes=(g.axes||[]).slice();ST.lines=(g.lines||[]).map(function(l){return{pts:l.pts.slice(),r:l.r}})}
  m.classList.remove('hidden');stRedrawMap();stHint();var c=null;try{c=getCountryCenter(G.player)}catch(e){}setTimeout(function(){if(c)stFocus(c[0],c[1],110);else stFocus(25,10,360);stOv()},30)}
 window.PAX_WP={open:open,close:close,openStrat:openStrat,pickGeo:pickGeo,_t:{stFocus:stFocus,ST:ST,mY:mY}};
@@ -13847,7 +13848,7 @@ window.PAX_GN={open:open,close:close,tick:tick};
 <div id="apBody"></div></div></div>
 <script>
 (function(){
-var $=function(i){return document.getElementById(i)},cl=function(v,a,b){return Math.max(a,Math.min(b,v))},r0=Math.round,res=null,pend=null,CATS={eco:'💰 Экономика',sci:'🔬 Наука',int:'🕵️ Разведка',war:'⚔️ Война'};
+var $=function(i){return document.getElementById(i)},cl=function(v,a,b){return Math.max(a,Math.min(b,v))},r0=Math.round,res=null,pend=null,CATS={eco:'💰 Экономика',sci:'🔬 Наука',int:'🕵️ Разведка'};
 function esc(t){return escapeHtml(String(t==null?'':t))}
 var fs=null,gP=null;
 function apRestore(){if(fs)['apC','apM','apY','apT','apX'].forEach(function(k){var e=$(k);if(e&&fs[k]!==undefined)e.value=fs[k]});var b=$('apGo');if(b&&!$('apGeoRow')){var d=document.createElement('div');d.id='apGeoRow';d.className='gv-r';d.style.cssText='border:none;margin-top:8px;gap:6px';
@@ -13905,7 +13906,7 @@ document.addEventListener('click',function(e){var t=e.target.closest('button');i
 function open(){if(!G)return toast('Начните игру');ens();$('apModal').classList.remove('hidden');draw()}
 function close(){$('apModal').classList.add('hidden')}
 $('apModal').addEventListener('mousedown',function(e){if(e.target===this)close()});
-['gnModal','wpModal'].forEach(function(id,i){var m=$(id);if(!m)return;var h2=m.querySelector('h2'),b=document.createElement('button');b.textContent='✍️ Свой план';b.style.cssText='margin-left:auto;margin-right:8px;padding:6px 10px;font-size:12px';
+['gnModal'].forEach(function(id,i){var m=$(id);if(!m)return;var h2=m.querySelector('h2'),b=document.createElement('button');b.textContent='✍️ Свой план';b.style.cssText='margin-left:auto;margin-right:8px;padding:6px 10px;font-size:12px';
  b.onclick=function(){var on=document.querySelector('#gnTabs button.on');window._apCat=i?'war':(on?on.dataset.n:'eco');m.classList.add('hidden');open()};h2.parentNode.insertBefore(b,h2.nextSibling)});
 var _a=applyResponseDataCore;applyResponseDataCore=function(r){_a.apply(this,arguments);try{tick()}catch(e){console.warn('[AP]',e)}};
 var _h=buildHistory;buildHistory=function(){var t=_h.apply(this,arguments),c=G&&G.gov&&G.gov.pl&&G.gov.pl.cust;if(!c||!c.length)return t;
