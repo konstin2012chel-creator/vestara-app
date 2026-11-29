@@ -4088,7 +4088,10 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
   <div id="multiSettings" style="display:none">
     <div class="inv-row">
       <span>Приглашения от других игроков</span>
-      <button type="button" class="inv-bell" title="Приглашения" onclick="INV.toggle()">🔔<span class="inv-badge" style="display:none">0</span></button>
+      <span style="display:flex;gap:8px;align-items:center">
+        <button type="button" title="Проверка подключения" onclick="CONN.open()" style="padding:6px 11px;font-size:16px;line-height:1">🔧</button>
+        <button type="button" class="inv-bell" title="Приглашения" onclick="INV.toggle()">🔔<span class="inv-badge" style="display:none">0</span></button>
+      </span>
     </div>
     <button id="start-btn-mp" class="primary" onclick="goToLobby()">Перейти в лобби →</button>
   </div>
@@ -4107,6 +4110,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
       <span class="pax-account-label">АККАУНТ</span><b id="lobbyUserNick">—</b>
     </div>
     <h2>Лобби</h2>
+    <button type="button" title="Проверка подключения" onclick="CONN.open()">🔧</button>
     <button type="button" class="inv-bell" title="Приглашения" onclick="INV.toggle()">🔔<span class="inv-badge" style="display:none">0</span></button>
     <button onclick="goBackToSetup()">← В меню</button>
   </div>
@@ -16355,6 +16359,7 @@ function receive(d, conn){
   if (fresh){
     ring();
     try { toast('🔔 ' + from + ' приглашает вас в игру'); } catch(e){}
+    try { if (window.CONN) CONN.notify(from); } catch(e){}
   }
   try { conn.send({ type: 'inv:ack', code: code }); } catch(e){}
   setTimeout(function(){ try { conn.close(); } catch(e){} }, 1500);
@@ -16439,7 +16444,8 @@ function accept(id){
   if (!lobby.classList.contains('active')) return;   // например, гостю лобби недоступно
   selectLobbyTab('join');
   var inp = $('joinCodeInput'); if (inp) inp.value = it.code;
-  Net.joinRoom();
+  var go = function(){ if (inp) inp.value = it.code; Net.joinRoom(); };
+  if (window.CONN) CONN.gate(go); else go();
 }
 
 document.addEventListener('click', function(e){
@@ -16480,6 +16486,269 @@ window.addEventListener('beforeunload', function(){ try { teardown(); } catch(e)
 setTimeout(function(){ try { render(); start(); } catch(e){} }, 800);
 
 window.INV = { toggle: toggle, close: close, send: send, sendFromInput: sendFromInput, start: start, stop: stop, accept: accept, remove: remove };
+})();
+</script>
+
+<!-- VESTARA: ПОМОЩНИК ПОДКЛЮЧЕНИЯ (спрашивает разрешение, проверяет сеть, включает режим совместимости) -->
+<style>
+#connModal{position:fixed;inset:0;z-index:99997;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.65)}
+#connModal.open{display:flex}
+.conn-box{width:min(520px,100%);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--accent);border-radius:12px;box-shadow:0 16px 50px rgba(0,0,0,.75);padding:18px 18px 16px}
+.conn-box h3{color:var(--accent);margin-bottom:10px;font-size:17px}
+.conn-box p{font-size:13px;line-height:1.5;color:var(--text);margin-bottom:10px}
+.conn-box p.dim,.conn-box .dim{color:var(--dim);font-size:12px}
+.conn-box ul{margin:0 0 10px 18px;font-size:13px;line-height:1.55}
+.conn-opt{display:flex;gap:9px;align-items:flex-start;margin:8px 0;font-size:13px;line-height:1.4;cursor:pointer}
+.conn-opt input{margin-top:3px;flex:0 0 auto;width:auto}
+.conn-box details{margin:8px 0;font-size:12px;color:var(--dim)}
+.conn-box details input{width:100%;margin-top:6px}
+.conn-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.conn-btns button{flex:1;min-width:130px}
+.conn-row{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;line-height:1.4}
+.conn-row:last-child{border-bottom:0}
+.conn-ic{flex:0 0 20px;text-align:center}
+.conn-row .h{display:block;margin-top:2px;font-size:12px;color:var(--dim)}
+.conn-ok .conn-ic{color:var(--success)}.conn-warn .conn-ic{color:var(--accent2)}.conn-bad .conn-ic{color:var(--danger)}
+.conn-adv{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:rgba(212,175,55,.06)}
+.conn-fix{display:none;margin-top:8px;padding:6px 12px;font-size:12px}
+</style>
+<div id="connModal" role="dialog" aria-label="Проверка подключения"><div class="conn-box" id="connBox"></div></div>
+<script>
+(function(){
+'use strict';
+var K_CONSENT = 'vs_net_consent', K_COMPAT = 'vs_net_compat', K_TURN = 'vs_turn';
+var cb = null, running = false;
+function $(id){ return document.getElementById(id); }
+function esc(x){ return String(x).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function ls(k, v){ try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){} return null; }
+function compatOn(){ return ls(K_COMPAT) === '1'; }
+function turn(){ try { var t = JSON.parse(ls(K_TURN) || 'null'); if (t && /^(turns?|stuns?):/i.test(String(t.url || ''))) return t; } catch(e){} return null; }
+
+// ---------- режим совместимости: больше серверов для установки соединения ----------
+function ice(){
+  var a = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ];
+  var t = turn();
+  if (t){ var o = { urls: String(t.url) }; if (t.user) o.username = String(t.user); if (t.cred) o.credential = String(t.cred); a.push(o); }
+  return a;
+}
+try {
+  if (window.Net && Net.peerOptions){
+    var orig = Net.peerOptions;
+    Net.peerOptions = function(){
+      var o = orig.apply(this, arguments);
+      if (compatOn()){ o.config = { iceServers: ice(), iceCandidatePoolSize: 4 }; }
+      return o;
+    };
+  }
+} catch(e){}
+function applyCompat(on){
+  ls(K_COMPAT, on ? '1' : null);
+  try { if (window.INV){ INV.stop(); INV.start(); } } catch(e){}   // ящик приглашений переподключается с новыми настройками
+}
+
+// ---------- проверки ----------
+function loadPeerLib(){
+  return new Promise(function(res){
+    if (typeof Peer !== 'undefined') return res('ok');
+    var urls = ['https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js', 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'];
+    (function next(i){
+      if (i >= urls.length) return res(false);
+      var sc = document.createElement('script'); sc.src = urls[i];
+      sc.onload = function(){ res(typeof Peer !== 'undefined' ? 'loaded' : false); };
+      sc.onerror = function(){ next(i + 1); };
+      document.head.appendChild(sc);
+    })(0);
+  });
+}
+function wsTest(){
+  return new Promise(function(res){
+    var o = {}; try { o = (window.Net && Net.peerOptions) ? Net.peerOptions() : {}; } catch(e){}
+    var host = o.host || '0.peerjs.com', port = o.port || 443, path = String(o.path || '/'), key = o.key || 'peerjs';
+    if (path.slice(-1) !== '/') path += '/';
+    var rid = Math.random().toString(36).slice(2, 12), ws, done = false, t0 = Date.now();
+    var url = (o.secure === false ? 'ws' : 'wss') + '://' + host + ':' + port + path + 'peerjs?key=' + encodeURIComponent(key) + '&id=vsdiag' + rid + '&token=' + rid;
+    var fin = function(ok){ if (done) return; done = true; clearTimeout(tm); try { ws.close(); } catch(e){} res({ ok: ok, ms: Date.now() - t0, host: host }); };
+    var tm = setTimeout(function(){ fin(false); }, 7000);
+    try { ws = new WebSocket(url); } catch(e){ fin(false); return; }
+    ws.onopen = function(){ fin(true); }; ws.onerror = function(){ fin(false); };
+  });
+}
+function stunTest(){
+  return new Promise(function(res){
+    if (!window.RTCPeerConnection) return res(null);
+    var pc, r = { host: false, srflx: false, relay: false }, fin = false;
+    try { pc = new RTCPeerConnection({ iceServers: ice() }); } catch(e){ return res(null); }
+    var end = function(){ if (fin) return; fin = true; try { pc.close(); } catch(e){} res(r); };
+    pc.onicecandidate = function(e){
+      if (!e.candidate){ end(); return; }
+      var c = e.candidate.candidate || '';
+      if (/ typ srflx/.test(c)) r.srflx = true; if (/ typ host/.test(c)) r.host = true; if (/ typ relay/.test(c)) r.relay = true;
+    };
+    try { pc.createDataChannel('d'); pc.createOffer().then(function(o){ return pc.setLocalDescription(o); }).catch(end); } catch(e){ end(); }
+    setTimeout(end, 6000);
+  });
+}
+
+// ---------- окно ----------
+function box(html){ $('connBox').innerHTML = html; }
+function show(){ $('connModal').classList.add('open'); }
+function hide(){ $('connModal').classList.remove('open'); }
+function close(){ hide(); cb = null; }
+
+function consentHtml(){
+  var t = turn() || {};
+  return '<h3>🔧 Проверка и подготовка подключения</h3>' +
+    '<p>Игра может проверить ваше соединение и подготовить его к мультиплееру. Разрешить?</p>' +
+    '<p class="dim">Сайт не может сам отключить VPN, блокировщик рекламы, фаервол или расширения браузера — это настройки вашего устройства. Но он найдёт, что именно мешает, и подскажет, что выключить.</p>' +
+    '<p>Что будет сделано:</p><ul>' +
+    '<li>проверка интернета и защищённого соединения;</li>' +
+    '<li>проверка доступа к серверу мультиплеера и к WebRTC;</li>' +
+    '<li>загрузка нужной библиотеки с запасных серверов, если основной заблокирован.</li></ul>' +
+    '<label class="conn-opt"><input type="checkbox" id="connOptCompat"' + (compatOn() || ls(K_COMPAT) === null ? ' checked' : '') + '><span>Включить <b>режим совместимости</b>: больше серверов для установки соединения (данные игры при этом идут от игрока к игроку, при необходимости — через ретранслятор PeerJS)</span></label>' +
+    ('Notification' in window ? '<label class="conn-opt"><input type="checkbox" id="connOptNotif" checked><span>Показывать уведомления браузера о приглашениях, когда вкладка свёрнута (браузер спросит отдельно)</span></label>' : '') +
+    '<details><summary>Свой TURN-сервер (необязательно, для строгих сетей)</summary>' +
+    '<input id="connTurnUrl" placeholder="turn:host:3478" value="' + esc(t.url || '') + '" autocomplete="off">' +
+    '<input id="connTurnUser" placeholder="Логин" value="' + esc(t.user || '') + '" autocomplete="off">' +
+    '<input id="connTurnCred" placeholder="Пароль" value="' + esc(t.cred || '') + '" autocomplete="off"></details>' +
+    '<div class="conn-btns"><button class="primary" type="button" id="connAllow">Разрешить и проверить</button>' +
+    '<button type="button" id="connDeny">' + (cb ? 'Не сейчас — подключиться' : 'Закрыть') + '</button></div>';
+}
+function open(callback){
+  cb = typeof callback === 'function' ? callback : null;
+  box(consentHtml()); show();
+}
+function gate(go){
+  var c = ls(K_CONSENT);
+  var denied = false; try { denied = sessionStorage.getItem('vs_net_denied') === '1'; } catch(e){}
+  if (c === '1'){ go(); return; }       // разрешение уже дано: подключаемся сразу
+  if (denied){ go(); return; }
+  open(go);
+}
+
+var ICON = { ok: '✓', warn: '⚠', bad: '✗', run: '…' };
+function rowsHtml(rows){
+  return rows.map(function(r){
+    return '<div class="conn-row conn-' + (r.s === 'run' ? 'warn' : r.s) + '"><span class="conn-ic">' + ICON[r.s] + '</span><span>' + esc(r.t) + (r.h ? '<span class="h">' + esc(r.h) + '</span>' : '') + '</span></div>';
+  }).join('');
+}
+function paint(rows, advice, done){
+  box('<h3>🔧 Проверка подключения</h3>' + rowsHtml(rows) +
+    (advice && advice.length ? '<div class="conn-adv"><b>Что сделать вам вручную</b> <span class="dim">(сайт не может это сделать за вас)</span><ul style="margin-top:6px">' + advice.map(function(a){ return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></div>' : '') +
+    (done ? '<div class="conn-btns">' +
+      (cb ? '<button class="primary" type="button" id="connGo">' + (advice && advice.length ? 'Всё равно попробовать подключиться' : 'Подключиться') + '</button>' : '') +
+      '<button type="button" id="connAgain">Проверить снова</button><button type="button" id="connClose">Закрыть</button></div>' : ''));
+}
+async function run(){
+  if (running) return; running = true;
+  var rows = [], advice = [];
+  var upd = function(done){ paint(rows, advice, done); };
+  var add = function(s, t, h){ rows.push({ s: s, t: t, h: h }); upd(false); return rows.length - 1; };
+  var set = function(i, s, t, h){ rows[i] = { s: s, t: t, h: h }; upd(false); };
+  try {
+    var i = add('run', 'Интернет…');
+    if (navigator.onLine === false){ set(i, 'bad', 'Нет интернета', 'Браузер сообщает, что устройство не в сети.'); advice.push('Проверьте подключение к интернету.'); }
+    else set(i, 'ok', 'Интернет есть');
+
+    i = add('run', 'Защищённое соединение…');
+    var secure = window.isSecureContext || location.protocol === 'https:' || location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    if (secure) set(i, 'ok', 'Соединение защищено (https)');
+    else { set(i, 'bad', 'Сайт открыт без https', 'Для мультиплеера нужен https.'); advice.push('Откройте игру по адресу, который начинается с https://'); }
+
+    i = add('run', 'WebRTC в браузере…');
+    if (window.RTCPeerConnection) set(i, 'ok', 'WebRTC поддерживается');
+    else { set(i, 'bad', 'WebRTC недоступен', 'Браузер или расширение отключили WebRTC.'); advice.push('Используйте свежий Chrome, Edge, Firefox или Safari и отключите расширения, блокирующие WebRTC.'); }
+
+    i = add('run', 'Библиотека мультиплеера (PeerJS)…');
+    var lib = await loadPeerLib();
+    if (lib === 'ok') set(i, 'ok', 'Библиотека загружена');
+    else if (lib === 'loaded') set(i, 'ok', 'Библиотека загружена с запасного сервера', 'Основной был недоступен — проблема исправлена.');
+    else { set(i, 'bad', 'Библиотеку загрузить не удалось', 'Все три сервера (unpkg, jsDelivr, cdnjs) недоступны.'); advice.push('Отключите VPN/прокси и блокировщики рекламы (uBlock, AdGuard и т. п.) для этого сайта, затем обновите страницу.'); }
+
+    i = add('run', 'Сервер мультиплеера…');
+    var w = await wsTest();
+    if (w.ok) set(i, 'ok', 'Сервер мультиплеера доступен', w.ms + ' мс');
+    else { set(i, 'bad', 'Нет связи с сервером мультиплеера', w.host + ' не отвечает или заблокирован.');
+      advice.push('Отключите VPN/прокси на время игры.');
+      advice.push('Добавьте этот сайт в исключения блокировщика рекламы и «защиты от отслеживания» браузера (Brave, Opera, Firefox).');
+      advice.push('Если не помогло — смените сеть (например, мобильный интернет вместо Wi-Fi) или временно отключите «веб-защиту» антивируса.'); }
+
+    i = add('run', 'Прямое соединение между игроками (NAT)…');
+    var st = await stunTest();
+    if (!st) set(i, 'warn', 'Проверить не удалось');
+    else if (st.srflx || st.relay) set(i, 'ok', 'Прямое соединение возможно', st.relay ? 'Есть и запасной ретранслятор.' : '');
+    else { set(i, 'warn', 'Прямое соединение может не получиться', 'Похоже на строгий NAT, фаервол или VPN.');
+      if (!compatOn()) advice.push('Включите режим совместимости (кнопка «Проверить снова» → разрешить) — это добавит запасные серверы.');
+      advice.push('Если не помогает — отключите VPN или укажите свой TURN-сервер в окне проверки.'); }
+
+    if ('Notification' in window){
+      i = add('run', 'Уведомления…');
+      var np = Notification.permission;
+      if (np === 'granted') set(i, 'ok', 'Уведомления о приглашениях включены');
+      else if (np === 'denied') set(i, 'warn', 'Уведомления запрещены в браузере', 'Приглашения всё равно будут в колокольчике 🔔.');
+      else set(i, 'warn', 'Уведомления пока не разрешены', 'Приглашения будут в колокольчике 🔔.');
+    }
+  } catch(e){
+    console.warn('[CONN]', e);
+    rows.push({ s: 'warn', t: 'Проверка прервана', h: String(e && e.message || e) });
+  }
+  running = false;
+  paint(rows, advice, true);
+}
+async function allow(){
+  var comp = $('connOptCompat'), nt = $('connOptNotif');
+  var url = ($('connTurnUrl') || {}).value || '', user = ($('connTurnUser') || {}).value || '', cred = ($('connTurnCred') || {}).value || '';
+  url = url.trim();
+  if (url && /^(turns?|stuns?):/i.test(url)) ls(K_TURN, JSON.stringify({ url: url, user: user.trim(), cred: cred })); else ls(K_TURN, null);
+  ls(K_CONSENT, '1');
+  try { sessionStorage.removeItem('vs_net_denied'); } catch(e){}
+  if (nt && nt.checked && window.Notification && Notification.permission === 'default'){ try { Notification.requestPermission(); } catch(e){} }
+  var want = !!(comp && comp.checked);
+  if (want !== compatOn() || (want && turn())) applyCompat(want);
+  await run();
+}
+function deny(){
+  try { sessionStorage.setItem('vs_net_denied', '1'); } catch(e){}
+  var go = cb; close(); if (go) go();
+}
+
+document.addEventListener('click', function(e){
+  var t = e.target; if (!t) return;
+  if (t.id === 'connAllow') allow();
+  else if (t.id === 'connDeny') deny();
+  else if (t.id === 'connGo'){ var go = cb; close(); if (go) go(); }
+  else if (t.id === 'connAgain'){ box(consentHtml()); }
+  else if (t.id === 'connClose') close();
+  else if (t.id === 'connModal') close();
+});
+document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && $('connModal').classList.contains('open')) close(); });
+
+// браузерное уведомление о приглашении
+function notify(from){
+  try {
+    if (!window.Notification || Notification.permission !== 'granted' || !document.hidden) return;
+    new Notification('VESTARA', { body: from + ' приглашает вас в игру', tag: 'vs-invite' });
+  } catch(e){}
+}
+
+// подсказка «Исправить подключение» рядом со статусами лобби при сетевых ошибках
+['joinStatus', 'createStatus'].forEach(function(id){
+  var el = $(id); if (!el || !el.parentNode) return;
+  var b = document.createElement('button'); b.type = 'button'; b.className = 'conn-fix'; b.textContent = '🔧 Исправить подключение';
+  b.onclick = function(){ open(); };
+  el.parentNode.insertBefore(b, el.nextSibling);
+  var chk = function(){
+    var bad = /error/.test(el.className) && /сервер|WebRTC|HTTPS|связи|Ошибка/i.test(el.textContent) && !/не найдена/i.test(el.textContent);
+    b.style.display = bad ? 'inline-block' : 'none';
+  };
+  try { new MutationObserver(chk).observe(el, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] }); } catch(e){}
+});
+
+window.CONN = { open: open, gate: gate, run: run, notify: notify, compatOn: compatOn, applyCompat: applyCompat };
 })();
 </script>
 <script>if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
