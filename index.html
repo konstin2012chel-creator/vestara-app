@@ -3968,6 +3968,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f0f14">
 <link rel="apple-touch-icon" href="icon-192.png">
+<style id="vs-beta-css">.vs-beta{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:6px;background:#d11a1a;color:#fff;font:800 11px/1.4 system-ui,sans-serif;letter-spacing:.12em;vertical-align:middle;box-shadow:0 0 0 1px #ff6b6b,0 0 12px rgba(255,40,40,.65);animation:vsBeta 2.4s ease-in-out infinite}@keyframes vsBeta{50%{box-shadow:0 0 0 1px #ff6b6b,0 0 4px rgba(255,40,40,.25)}}</style>
 </head>
 <body>
 
@@ -4169,7 +4170,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <div class="pax-account-chip" id="gameUserChip" title="Текущий аккаунт">
       <span class="pax-account-label">АККАУНТ</span><b id="gameUserNick">—</b>
     </div>
-    <div class="vs-hdr-brand"><b>VESTARA</b><small>A WORLD OF POWER AND HISTORY</small></div>
+    <div class="vs-hdr-brand"><b>VESTARA</b><span class="vs-beta" title="Игра в стадии бета-тестирования: возможны ошибки">БЕТА-ТЕСТ</span><small>A WORLD OF POWER AND HISTORY</small></div>
     <div>
       <div class="country-name" id="ui-country"></div>
       <div style="color:var(--dim);font-size:11px" id="ui-turn">Ход 1</div>
@@ -16177,5 +16178,6 @@ window.PAX_pbkdf2Check = async function(p, u){
 <script>if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 <script src="army.js"></script>
 <script src="newsimg.js"></script>
+<script src="portraits.js"></script>
 </body>
 </html>
