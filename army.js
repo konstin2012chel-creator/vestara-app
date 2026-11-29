@@ -155,7 +155,7 @@ function syncPlans(){var s=S();if(!s)return;if(window.isMultiplayer&&!window.isH
  if(ch)persist();}
 function planStatus(p){var s=S();if(!s||!p)return'';var h='<br>';
  if(p.type!=='off')return h+'🛡 Оборонительный план: армии удерживают рубеж';
- if(p.done)return h+'✔ Выполнен: цель захвачена';
+ if(p.done)return h+'✔ Выполнен: цель захвачена · 🛡 армия стоит в обороне и ждёт приказа';
  var o=ops().filter(function(x){return x.pl===p.id;})[0];if(!o)return h+'⏳ Приказ будет отдан армиям при следующем ходе';
  var z=zInfo(o.t);return h+'⚔️ Идёт: '+esc(o.t)+' · продвижение '+Math.round(o.p*100)+'%'+(z?' · оккупировано зон '+z:'');}
 function totalMen(){var s=S();return s.u.filter(function(u){return u.l===4;}).reduce(function(a,u){return a+men(u);},0);}
@@ -167,7 +167,7 @@ function commit(){var s=S();if(!s)return;try{syncPlans();}catch(e){}var done=[],
   if(pw.r<.5&&o.p>.05&&o.p<1&&Math.random()<.3){o.p=Math.max(0,o.p-.1);lines.push('⚠️ '+o.t+': контратака, фронт отброшен на 10%');s.news.unshift({date:G.date,text:'Противник ('+o.t+') контратаковал на нашем направлении.'});}
   if(o.p>=1)done.push(o);});
  Object.keys(s.enemy).forEach(function(k){if(!seen[k])s.enemy[k]=Math.max(0,s.enemy[k]-.1);});
- done.forEach(function(o){var _pp=planOf(o);if(_pp&&!(o.q&&o.q.length))_pp.done=1;lines.push('🏁 Захвачено: '+o.t);try{delete zn()[nk(o.t)];}catch(e){}try{PAX_setTerritoryOwner(o.t,G.player);renderMapColors();}catch(e){}s._caps=(s._caps||[]).concat([o.t]);if(o.q&&o.q.length){o.t=o.q.shift();o.p=0;o.pend=null;o.pts=[];o.keep=1;try{zBind(o);}catch(e){}}});
+ done.forEach(function(o){var _pp=planOf(o);if(_pp&&!(o.q&&o.q.length))_pp.done=1;lines.push('🏁 Захвачено: '+o.t);try{delete zn()[nk(o.t)];}catch(e){}try{PAX_setTerritoryOwner(o.t,G.player);renderMapColors();}catch(e){}s._caps=(s._caps||[]).concat([o.t]);if(o.q&&o.q.length){o.t=o.q.shift();o.p=0;o.pend=null;o.pts=[];o.keep=1;try{zBind(o);}catch(e){}}else{var hc=ctr(o.t),HH=holdOf(s);opArmies(o).forEach(function(id){HH[id]={ll:hc?[hc[0],hc[1]]:((HH[id]||{}).ll||null),t:o.t};});lines.push('🛡 План выполнен: армия встала в оборону в «'+o.t+'» и ждёт приказа');}});
  s.op=ops().filter(function(o){var k=o.keep;o.keep=0;return done.indexOf(o)<0||k;});
  var up=Math.round(totalMen()*.0004);if(G.stats&&up){G.stats.treasury-=up;lines.push('💰 Содержание армии: −'+up+' казны');}
  var lost=Math.round(m0-totalMen());if(lost>0)lines.push('☠️ Потери: '+lost.toLocaleString('ru')+' чел.');
@@ -183,6 +183,7 @@ function smHtml(){var s=S(),m=s.mob||0,tot=totalMen();
 function frontBlock(){var s=S();if(!s)return'';var l=['ВОЕННАЯ ОБСТАНОВКА (точные данные игры, не противоречь им):','Численность армии: '+totalMen()+' чел., мобилизация '+(s.mob||0)+'%.'];
  ops().forEach(function(o){var pw=power(o);l.push('Наступление на «'+o.t+'»: продвижение '+Math.round(o.p*100)+'%'+(zInfo(o.t)?', оккупировано зон '+zInfo(o.t):'')+', соотношение сил '+Math.round(pw.r*100)+'%'+(o.q&&o.q.length?', далее: '+o.q.join(', '):'')+'.');});
  if(!ops().length)l.push('Активных наступлений нет.');
+ var ia=armiesL().filter(function(a){return!opOf(a);});if(ia.length)l.push('Армий в обороне без приказа: '+ia.length+' из '+armiesL().length+'. Они стоят на месте и сами не наступают, не продвигаются и ничего не захватывают, пока игрок не утвердит новый план в «Планы войны». Описывай их только как держащие позиции.');
  l.push('Планы наступления, обороны и контрнаступления игрок задаёт ТОЛЬКО в разделе «Планы войны» на стратегической карте. Если в текстовом действии игрок пытается отдать такой приказ, не исполняй его и не меняй фронт: напиши в news_report, что приказ нужно оформить через «Планы войны».');
  l.push('Правила: земля считается захваченной только когда игра её передаёт (при 100%). До этого описывай бои, продвижение и контратаки, но не пиши, что территория или город взяты, и не добавляй эти регионы в territory. В news_report не называй номера и названия частей и командиров: пиши «войска <страна>».');
  return l.join('\n');}
@@ -193,7 +194,7 @@ function opHtml(){var s=S();
  var h='<div style="padding:10px;background:#1b1f29;border-radius:8px;margin-bottom:10px">Приказы о наступлении, обороне и контрнаступлении отдаются только в одном месте: <b>📋 Планы войны</b> (стратегическая карта). Здесь можно следить за ходом операций.<div style="margin-top:8px"><button data-a="wp">📋 Открыть «Планы войны»</button></div></div>';
  return h+(ops().length?ops().map(function(o){var pw=power(o),pc=Math.round(o.p*100),z=zInfo(o.t);
   return'<div style="padding:8px;background:#1b1f29;border-radius:8px;margin-bottom:6px"><b>'+esc(o.t)+'</b>'+((o.q&&o.q.length)?' <span style="color:#9aa3b2">→ '+o.q.map(esc).join(' → ')+'</span>':'')+' · '+esc(opArmies(o).map(function(id){return(s.u.filter(function(u){return u.id===id;})[0]||{}).n||'?';}).join(', '))+'<div style="height:8px;background:#2a2f3a;border-radius:4px;margin:6px 0"><div style="height:8px;width:'+pc+'%;background:#52c07a;border-radius:4px"></div></div>'
-  +'<span style="font-size:12px;color:#9aa3b2">Продвижение '+pc+'%'+(z?' · зон оккупировано '+z:'')+' · соотношение сил '+Math.round(pw.r*100)+'% '+(pw.r<.25?'(отступаем!)':'')+'</span>'+(o.pl?' <span style="font-size:12px;color:#9aa3b2">· план отменяется в «Планы войны»</span>':' <button data-a="opx" data-i="'+o.id+'">Отменить</button>')+'</div>';}).join(''):'<i>Операций нет. Создайте наступление в «Планы войны».</i>');}
+  +'<span style="font-size:12px;color:#9aa3b2">Продвижение '+pc+'%'+(z?' · зон оккупировано '+z:'')+' · соотношение сил '+Math.round(pw.r*100)+'% '+(pw.r<.25?'(отступаем!)':'')+'</span>'+(o.pl?' <span style="font-size:12px;color:#9aa3b2">· план отменяется в «Планы войны»</span>':' <button data-a="opx" data-i="'+o.id+'">Отменить</button>')+'</div>';}).join(''):'<i>Операций нет. Создайте наступление в «Планы войны».</i>')+idleHtml();}
 /* путь движения: старт — центр своей страны, цель — центр цели; progress 0..1 по второй части пути */
 function pos(o,p,k){var zz=zn()[nk(o.t)];if(zz&&zz.s&&zz.s.length){var K=zz.s.length,i=Math.min(K-1,Math.floor(p*K)+(k%2)),q=zz.s[i];if(q)return[q[0]+(k-1.5)*.05,q[1]+(k%2?.07:-.07)];}
  var pc=ctr(G.player),tc=ctr(o.t);if(!pc||!tc)return null;var f=0.25+0.6*Math.max(0,Math.min(1,p));
@@ -270,15 +271,33 @@ function zRender(disp){if(!window.map||!window.L||!G||!G.player)return;
    L.geoJSON({type:'Feature',properties:{},geometry:cell},{pane:'occz',interactive:false,
     style:{fillColor:col,fillOpacity:full?0.72:0.18+0.4*f,color:'#fff',weight:full?1:1.4,opacity:full?0.6:0.95,dashArray:full?null:'5 4'}}).addTo(zl);});});}
 function zInfo(t){var z=zn()[nk(t)];if(!z||!z.s)return'';var K=z.s.length;return Math.floor(z.c+1e-6)+' из '+K;}
-function sync(disp){if(!window.map||!window.L)return;if(!layer)layer=L.layerGroup().addTo(window.map);var live={};
+function opOf(a){return ops().filter(function(o){return opArmies(o).indexOf(a.id)>=0;})[0]||null;}
+function holdOf(s){return s.hold||(s.hold={});}
+function holdPos(a,i){var s=S(),h=holdOf(s)[a.id],b=(h&&h.ll&&isFinite(h.ll[0])&&isFinite(h.ll[1]))?h.ll:ctr(G.player);if(!b)return null;var j=(i%3)-1;return[b[0]+j*.14,b[1]+j*.22];}
+function armyLbl(a){var m=String(a.n||'').match(/^\d+/);return esc(m?m[0]:String(a.n||'?').slice(0,3));}
+function mkIcon(kind,txt){var c='hsl('+hue(G.player)+',50%,35%)';
+ if(kind==='def')return L.divIcon({className:'',iconSize:[46,24],iconAnchor:[23,12],html:'<div style="width:42px;height:20px;background:'+c+';border:2px solid #6aa9ff;color:#fff;font:700 10px system-ui;text-align:center;line-height:20px;box-shadow:0 0 6px #6aa9ff">🛡 '+txt+'</div>'});
+ return L.divIcon({className:'',iconSize:[34,24],iconAnchor:[17,12],html:'<div style="width:34px;height:22px;background:'+c+';border:1px solid #fff;color:#fff;font:700 10px system-ui;text-align:center;line-height:22px">XX '+txt+'</div>'});}
+function mvTo(m,ps,tip){var k=ps[0].toFixed(4)+','+ps[1].toFixed(4);if(m._k!==k){m._k=k;m.setLatLng(ps);}if(tip!=null&&m._tip!==tip){m._tip=tip;m.setTooltipContent(tip);}}
+function idleHtml(){var s=S(),H=holdOf(s),ia=armiesL().filter(function(a){return!opOf(a);});if(!ia.length)return'';
+ return'<div style="padding:8px;background:#1b1f29;border-radius:8px;margin-top:10px;border-left:3px solid #6aa9ff"><b>🛡 В обороне, ждут приказа</b>'+ia.map(function(a){var h=H[a.id];return'<div style="margin-top:4px">'+esc(a.n)+' · '+men(a).toLocaleString('ru')+' чел.'+(h&&h.t?' · удерживает «'+esc(h.t)+'»':'')+'</div>';}).join('')+'<div style="margin-top:6px;font-size:12px;color:#9aa3b2">Новый приказ — в «📋 Планы войны». Сами эти армии не двигаются.</div></div>';}
+function sync(disp){if(!window.map||!window.L)return;if(!layer)layer=L.layerGroup().addTo(window.map);var live={},s=S(),H=holdOf(s);
  ops().forEach(function(o){var p=disp&&disp[o.id]!=null?disp[o.id]:o.p;divs(o).forEach(function(d,k){var ps=pos(o,p,k);if(!ps)return;live[d.id]=1;
-  if(!mk[d.id]){mk[d.id]=L.marker(ps,{icon:L.divIcon({className:'',iconSize:[34,24],iconAnchor:[17,12],html:'<div style="width:34px;height:22px;background:hsl('+hue(G.player)+',50%,35%);border:1px solid #fff;color:#fff;font:700 10px system-ui;text-align:center;line-height:22px">XX '+esc(d.n.split('-')[0])+'</div>'}),zIndexOffset:900}).addTo(layer);mk[d.id].bindTooltip(d.n);}
-  else mk[d.id].setLatLng(ps);});});
+  var tip=d.n+' — ⚔️ наступает: '+o.t+', '+Math.round(p*100)+'%';
+  if(!mk[d.id]){mk[d.id]=L.marker(ps,{icon:mkIcon('mv',esc(d.n.split('-')[0])),zIndexOffset:900}).addTo(layer);mk[d.id].bindTooltip(tip);mk[d.id]._tip=tip;mk[d.id]._k=ps[0].toFixed(4)+','+ps[1].toFixed(4);}
+  else mvTo(mk[d.id],ps,tip);});
+  var q=pos(o,p,0);if(q)opArmies(o).forEach(function(id){H[id]={ll:[q[0],q[1]],t:null};});});
+ /* армии без приказа стоят на месте в обороне: синий значок 🛡 и пунктирный круг */
+ armiesL().forEach(function(a,i){if(opOf(a))return;var ps=holdPos(a,i);if(!ps)return;var h=H[a.id],key='a'+a.id,rk='r'+a.id,
+  tip=a.n+' — 🛡 в обороне, ждёт приказа'+(h&&h.t?' (удерживает «'+h.t+'»)':'')+' · '+men(a).toLocaleString('ru')+' чел.';live[key]=1;live[rk]=1;
+  if(!mk[key]){mk[key]=L.marker(ps,{icon:mkIcon('def',armyLbl(a)),zIndexOffset:800}).addTo(layer);mk[key].bindTooltip(tip);mk[key]._tip=tip;mk[key]._k=ps[0].toFixed(4)+','+ps[1].toFixed(4);
+   mk[rk]=L.circle(ps,{radius:90000,color:'#6aa9ff',weight:1.5,dashArray:'6 5',fillColor:'#6aa9ff',fillOpacity:.08,interactive:false}).addTo(layer);}
+  else{mvTo(mk[key],ps,tip);if(mk[rk])mvTo(mk[rk],ps,null);}});
  Object.keys(mk).forEach(function(id){if(!live[id]){layer.removeLayer(mk[id]);delete mk[id];}});
  ops().forEach(function(o){try{zBind(o);}catch(e){}});try{zRender(disp);}catch(e){console.warn('[army] zRender',e);}}
 function hasKey(){return !!(window.apiConfig&&apiConfig.key);}
 function loading(){var e=document.getElementById('loading');return !!(e&&e.classList.contains('show'));}
-function tick(){if(!window.G||!G.player){return;}try{syncPlans();}catch(e){console.warn('[army] plans',e);}if(!ops().length){if(layer||Object.keys(zn()).length)sync();return;}
+function tick(){if(!window.G||!G.player){return;}try{syncPlans();}catch(e){console.warn('[army] plans',e);}if(!ops().length){sync();return;}
  var ld=loading();
  if(ld&&!anim&&hasKey()){anim={t0:Date.now()};ops().forEach(function(o){o.pend=advance(o);});}
  if(anim&&ld){var e=Date.now()-anim.t0,d={};ops().forEach(function(o){d[o.id]=o.p+(o.pend||0)*(1-Math.exp(-e/6000));});sync(d);return;}
@@ -323,6 +342,7 @@ var FAQ=[
  ['ИИ пишет, что город взят, а территория не моя. Почему?','Территория переходит к вам только после 100% продвижения. Текст новостей пишет ИИ, и он пока не знает про ваши точки, поэтому может опережать события. Ориентируйтесь на процент в панели.'],
  ['Почему дивизии не двигаются на карте?','Движение показывается только пока горит «ИИ думает…» и только если вписан API-ключ. Без ключа дивизии сразу встают на итоговое место. Идут они по прямой от центра вашей страны к центру цели.'],
  ['Чем отличаются общие новости и новости страны?','В общих нет названий частей: «войска такой-то страны взяли регион…». В новостях страны названа конкретная дивизия и её командир. Режим «свободные» отключает правку, и ИИ пишет как хочет.'],
+ ['Что делают армии, когда план выполнен?','Армия останавливается там, где закончила план, и стоит в обороне, пока вы не утвердите новый план в «Планы войны». На карте такая армия отмечена синим значком 🛡 и пунктирным кругом, а во вкладке «Операции» она числится как «в обороне, ждёт приказа». Сама она не наступает.'],
  ['Что делает враг?','Пока вы наступаете, он мобилизуется (сила растёт до +60%) и может контратаковать, если вы слабее: фронт откатится на 10%. Если вы перестанете на него давить, мобилизация постепенно спадает.'],
  ['Сколько стоит армия?','Содержание списывается каждый ход (около 0,04% от численности). Мобилизация стоит 150 казны и −2 стабильности за шаг, но даёт +8% людей в батальонах. Всё видно во вкладке «Сводка».'],
  ['Какие у армии потери?','Каждый ход наступающая армия теряет людей, и тем больше, чем слабее вы по сравнению с противником. Усиливайте армию добавлением частей (＋).'],

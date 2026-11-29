@@ -23,17 +23,90 @@ function dbDel(k){return idb('readwrite',function(s){return s.delete(k);});}
 function dbClear(){return idb('readwrite',function(s){return s.clear();});}
 
 /* ---------- лидеры ---------- */
-function leaderOf(country){var L=window.G&&G.leaders;if(!L)return null;var k=String(country||'').trim().toLowerCase();
- for(var n in L){if(n.toLowerCase()===k){var l=L[n];return l&&!l.vacant&&l.name?{c:n,l:l}:null;}}return null;}
+function leaderOf(country){var c=String(country||'').trim();if(!c||SKIP.test(c)||!window.G)return null;var L=G.leaders||{},k=c.toLowerCase();
+ for(var n in L){if(n.toLowerCase()===k){var l=L[n];if(!l)break;
+  if(l.vacant||!l.name)return{c:n,l:{name:'Пост вакантен',title:l.title||'Руководитель страны',vacant:1,ph:'?',bio:(l.prevName?l.prevName+' скончался. ':'')+'Преемник будет назван в одном из ближайших ходов.'}};
+  if(l.name==='Временный руководитель')return{c:n,l:Object.assign({},l,{temp:1,ph:'ВР'})};
+  return{c:n,l:l};}}
+ if(isOwnFiction(c))return{c:c,l:mkAuto('none')};
+ return autoLeader(c);}
 function keyOf(x){return(x.l.name||'')+'|'+(x.l.born||'');}
 function yearNow(){var y=parseInt(String((window.G&&G.date)||''),10);return isNaN(y)?1950:y;}
 function eraStyle(y){return y<1900?'formal oil painting portrait':y<1950?'black-and-white studio photograph, period style':y<1990?'color studio photograph, period style':'official portrait photograph';}
 function promptOf(x){var l=x.l;return'Official head-and-shoulders portrait of '+l.name+', '+l.title+' of '+x.c+(l.born?', born '+l.born:'')+'. '+eraStyle(yearNow())+', dignified expression, period-appropriate formal attire, plain dark neutral background, no text, no watermark.';}
 function initials(n){var w=String(n).split(/\s+/).filter(function(x){return x&&!/^[IVXLC]+$/.test(x);});return(w.length>1?w[0][0]+w[w.length-1][0]:(w[0]||'?').slice(0,2)).toUpperCase();}
 function placeholder(x){var h=0,s=keyOf(x);for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;var a=h%360;
- var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl('+a+',35%,30%)"/><stop offset="1" stop-color="hsl('+((a+40)%360)+',40%,16%)"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/><text x="50" y="62" font-size="38" text-anchor="middle" fill="#e8d9a8" font-family="Georgia,serif">'+esc(initials(x.l.name))+'</text></svg>';
+ var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl('+a+',35%,30%)"/><stop offset="1" stop-color="hsl('+((a+40)%360)+',40%,16%)"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/><text x="50" y="62" font-size="38" text-anchor="middle" fill="#e8d9a8" font-family="Georgia,serif">'+esc(x.l.ph||initials(x.l.name))+'</text></svg>';
  return'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);}
 
+
+/* ---------- лидеры, которых нет во встроенной базе ---------- */
+var SKIP=/^(нейтрал|—|-|\?)/i,WDK='vestara_wd_leaders',WDX=null,AUTO={},WDA='https://www.wikidata.org/w/api.php?format=json&origin=*';
+function Lx(n,t,p,b,d,bio,succ){return{n:n,t:t,p:p,b:b,d:d||null,bio:bio,succ:succ||null};}
+var EXTRA={'1945':{
+ 'Япония':Lx('Хирохито','Император Японии','Беспартийный (династия Ямато)',1901,'1989-01','На троне с 1926 года. В августе 1945-го объявил по радио о капитуляции. Под оккупацией союзников сохраняет престол, реальная власть принадлежит командованию генерала Макартура.',
+  Lx('Акихито','Император Японии','Беспартийный (династия Ямато)',1933,null,'Старший сын Хирохито, сменил отца на престоле в 1989 году.')),
+ 'Индия':Lx('Джавахарлал Неру','Лидер Индийского национального конгресса','Индийский национальный конгресс',1889,'1964-05','Ближайший соратник Ганди, в июне 1945-го вышел из британской тюрьмы. Добивается независимости Индии; сторонник светского государства и плановой экономики.',
+  Lx('Лал Бахадур Шастри','Премьер-министр Индии','Индийский национальный конгресс',1904,'1966-01','Сменил Неру в 1964 году, делал упор на сельское хозяйство и самообеспечение страны.')),
+ 'ФРГ':Lx('Конрад Аденауэр','Федеральный канцлер','Христианско-демократический союз',1876,'1967-04','Бывший обер-бургомистр Кёльна, смещённый нацистами в 1933 году. Один из основателей ХДС; сторонник западной интеграции и примирения с Францией.',
+  Lx('Людвиг Эрхард','Федеральный канцлер','Христианско-демократический союз',1897,'1977-05','Министр экономики, автор «социальной рыночной экономики»; сменил Аденауэра в 1963 году.')),
+ 'ГДР':Lx('Вильгельм Пик','Президент ГДР','Социалистическая единая партия Германии',1876,'1960-09','Один из основателей Компартии Германии, вернулся из московской эмиграции в 1945 году. Строит социалистическое государство в советской зоне.',
+  Lx('Вальтер Ульбрихт','Председатель Государственного совета ГДР','Социалистическая единая партия Германии',1893,'1973-08','Фактический руководитель СЕПГ; жёсткий сторонник советской модели.')),
+ 'Американская Германия':Lx('Дуайт Эйзенхауэр','Военный губернатор американской зоны оккупации','Беспартийный (армия США)',1890,'1969-03','Генерал армии, Верховный главнокомандующий союзными силами в Европе. До ноября 1945 года управляет американской зоной, проводит денацификацию.',
+  Lx('Люциус Клей','Военный губернатор американской зоны оккупации','Беспартийный (армия США)',1898,'1978-04','Генерал, возглавил американскую военную администрацию в 1947 году; организатор берлинского воздушного моста.')),
+ 'Британская Германия':Lx('Бернард Монтгомери','Главнокомандующий британской зоны оккупации','Беспартийный (армия Великобритании)',1887,'1976-03','Фельдмаршал, победитель при Эль-Аламейне. В 1945—1946 годах возглавляет британскую зону оккупации.',
+  Lx('Брайан Робертсон','Военный губернатор британской зоны оккупации','Беспартийный (армия Великобритании)',1896,'1974-04','Генерал, с 1947 года возглавил британскую военную администрацию в Германии.'))}};
+function addExtra(){var DB=window.__PAX_LEADERS;
+ if(DB)Object.keys(EXTRA).forEach(function(sc){DB[sc]=DB[sc]||{};Object.keys(EXTRA[sc]).forEach(function(c){if(!DB[sc][c])DB[sc][c]=EXTRA[sc][c];});});
+ var g=window.G,X=g&&EXTRA[g.scenario];if(!X||!g.leaders)return;
+ Object.keys(X).forEach(function(c){if(g.leaders[c])return;var l=JSON.parse(JSON.stringify(X[c]));
+  g.leaders[c]={name:l.n,title:l.t,party:l.p,born:l.b,death:l.d,bio:l.bio,succ:l.succ,dead:false,history:[]};});}
+
+/* ---------- запасной путь: руководитель любой страны на дату игры (Викиданные) ---------- */
+function wdc(){if(WDX)return WDX;try{WDX=JSON.parse(localStorage.getItem(WDK)||'null');}catch(e){}if(!WDX||typeof WDX!=='object')WDX={};WDX.c=WDX.c||{};WDX.p=WDX.p||{};return WDX;}
+function wdSave(){try{localStorage.setItem(WDK,JSON.stringify(wdc()));}catch(e){}}
+function nowYM(){var m=String((window.G&&G.date)||'').match(/(\d{3,4})(?:[-./](\d{1,2}))?/);return m?(+m[1])*100+(m[2]?+m[2]:6):195006;}
+function tYM(t,end){var m=String(t||'').match(/([+-]?\d{1,4})-(\d{2})/);if(!m)return null;var mo=+m[2];if(!mo)mo=end?12:1;return Math.abs(+m[1])*100+mo;}
+function yOf(v){var m=v&&String(v.time||'').match(/([+-]?\d{1,4})-/);return m?Math.abs(+m[1]):'';}
+async function jget(u){var r=await fetch(u);if(!r.ok)throw new Error('http '+r.status);return r.json();}
+function claimsOf(e,p){return((e&&e.claims&&e.claims[p])||[]).filter(function(c){return c.rank!=='deprecated';});}
+function snakVal(c){var d=c&&c.mainsnak&&c.mainsnak.datavalue;return d?d.value:null;}
+function qual(c,p){var q=c&&c.qualifiers&&c.qualifiers[p],d=q&&q[0]&&q[0].datavalue;return d?d.value:null;}
+function timelineOf(e,p){return claimsOf(e,p).map(function(c){var v=snakVal(c),id=v&&v.id;if(!id)return null;var s=qual(c,'P580'),en=qual(c,'P582');return{p:id,s:s?tYM(s.time,false):null,e:en?tYM(en.time,true):null,r:c.rank==='preferred'?1:0};}).filter(Boolean);}
+function pickAt(tl,ym){var a=(tl||[]).filter(function(x){return x.s&&x.s<=ym&&(!x.e||ym<=x.e);});if(!a.length)return null;a.sort(function(m,n){return(n.r-m.r)||(n.s-m.s);});return a[0].p;}
+async function wdCountry(name){var C=wdc().c,k=name.toLowerCase(),o=C[k];if(o&&(o.hs.length||Date.now()-o.t<6048e5))return o;
+ var j=await jget('https://ru.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageprops&ppprop=wikibase_item&titles='+encodeURIComponent(name)),P=(j.query&&j.query.pages)||{},q='';
+ Object.keys(P).forEach(function(i){var pp=P[i]&&P[i].pageprops;if(pp&&pp.wikibase_item&&!q)q=pp.wikibase_item;});
+ var rec={q:q,hs:[],hg:[],t:Date.now()};
+ if(q){var e=await jget(WDA+'&action=wbgetentities&props=claims&ids='+q),en=e.entities&&e.entities[q];rec.hs=timelineOf(en,'P35');rec.hg=timelineOf(en,'P6');}
+ C[k]=rec;wdSave();return rec;}
+async function wdPersons(ids){var P=wdc().p,need=ids.filter(function(i){return i&&!P[i];});
+ if(need.length){var e=await jget(WDA+'&action=wbgetentities&props=labels%7Cdescriptions%7Cclaims&languages=ru%7Cen&ids='+need.join('%7C'));
+  need.forEach(function(id){var en=e.entities&&e.entities[id];if(!en)return;var lb=en.labels||{},ds=en.descriptions||{},iv=snakVal(claimsOf(en,'P18')[0]);
+   P[id]={n:(lb.ru||lb.en||{}).value||'',d:(ds.ru||ds.en||{}).value||'',b:yOf(snakVal(claimsOf(en,'P569')[0])),y:yOf(snakVal(claimsOf(en,'P570')[0])),img:typeof iv==='string'?iv:''};});wdSave();}
+ return ids.map(function(i){return P[i]||null;});}
+function mkAuto(kind){return kind==='loading'?{name:'Определяю руководителя…',title:'Руководитель страны',loading:1,auto:1,ph:'…',bio:'Ищу в Викиданных, кто возглавлял страну на эту дату.'}
+ :{name:'Руководитель не указан',title:'Руководитель страны',none:1,auto:1,ph:'?',bio:'Для этой страны и даты данных о руководителе нет. Его можно указать самому: кнопка «Указать лидера».'};}
+function isOwnFiction(c){var g=window.G;if(!g||c!==g.player)return false;if(g.scenario==='custom')return true;var S=window.SCENARIO_PLAYER_COUNTRIES;return!!(S&&S[g.scenario]&&S[g.scenario].indexOf(c)<0);}
+function autoLeader(country){var ym=nowYM(),k=country.toLowerCase(),C=wdc().c[k],a=AUTO[k];
+ if(!C&&(!a||(!a.busy&&a.err&&Date.now()-a.t>60000))){AUTO[k]={busy:1,t:Date.now()};wdCountry(country).then(function(){AUTO[k]={t:Date.now()};},function(){AUTO[k]={err:1,t:Date.now()};});}
+ if(!C)return{c:country,l:mkAuto(AUTO[k]&&AUTO[k].err?'none':'loading')};
+ var pid=pickAt(C.hs,ym),gid=pickAt(C.hg,ym),P=wdc().p,need=[pid,gid].filter(function(i){return i&&!P[i];});
+ if(need.length){var ak='p'+need.join(','),b=AUTO[ak];if(!b||(b.err&&!b.busy&&Date.now()-b.t>60000)){AUTO[ak]={busy:1,t:Date.now()};wdPersons(need).then(function(){AUTO[ak]={t:Date.now()};},function(){AUTO[ak]={err:1,t:Date.now()};});b=AUTO[ak];}
+  if(b&&b.busy)return{c:country,l:mkAuto('loading')};}
+ var h=pid&&P[pid]&&P[pid].n?P[pid]:null,g=gid&&P[gid]&&P[gid].n?P[gid]:null,m=h||g,id=h?pid:gid;
+ if(!m)return{c:country,l:mkAuto('none')};
+ var bio=m.ex||m.d||'';if(h&&g&&gid!==pid)bio+=(bio?' ':'')+'Глава правительства: '+g.n+'.';
+ return{c:country,l:{name:m.n,title:h?'Глава государства':'Глава правительства',party:'',born:m.b||'',diedAt:m.y||'',death:null,bio:bio,auto:1,qid:id,img:m.img||''}};}
+/* фото по Викиданным (Викисклад): по номеру человека, либо поиск по имени с проверкой года рождения */
+async function wdImage(x){var l=x.l,f=l.img||'',id=l.qid||'';
+ try{if(!f&&id){var p=await wdPersons([id]);f=(p[0]&&p[0].img)||'';}
+  var yr=l.born?+l.born:0;
+  if(!f&&yr){var nm=String(l.name).replace(/\s*\(.*\)\s*$/,'').trim(),j=await jget(WDA+'&action=wbsearchentities&type=item&limit=4&language=ru&uselang=ru&search='+encodeURIComponent(nm)),ids=((j&&j.search)||[]).map(function(q){return q.id;});
+   if(ids.length){var ps=await wdPersons(ids);for(var i=0;i<ids.length&&!f;i++){var q=ps[i];if(q&&q.img&&q.b&&+q.b===yr)f=q.img;}}}
+ }catch(e){return null;}
+ return f?{url:'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(f)+'?width=600',page:'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(String(f).replace(/ /g,'_')),title:f}:null;}
+function noPhoto(x){var l=x.l;return!!(l.loading||l.none||l.vacant||l.temp);}
 
 /* ---------- фото из русской Википедии ---------- */
 var HINT={'Вильгельм II':'Вильгельм II (германский император)','Вильгельм Прусский (кронпринц)':'Вильгельм Прусский (1882—1951)','Карл I':'Карл I (император Австрии)','Георг V':'Георг V','Эдуард VIII':'Эдуард VIII',
@@ -41,10 +114,11 @@ var HINT={'Вильгельм II':'Вильгельм II (германский �
  'Раймон Пуанкаре':'Пуанкаре, Раймон','Николай II':'Николай II','Юлиана':'Юлиана (королева Нидерландов)','Вильгельмина':'Вильгельмина (королева Нидерландов)','Елизавета II':'Елизавета II',
  'Дамаскинос':'Дамаскин (Папандреу)','Карл, граф Фландрский':'Карл (граф Фландрский)','Игнаций Мосцицкий':'Мосцицкий, Игнацы','Иосип Броз Тито':'Тито, Иосип Броз','Франклин Делано Рузвельт':'Рузвельт, Франклин Делано',
  'Гарри Трумэн':'Трумэн, Гарри','Адольф Гитлер':'Гитлер, Адольф','Иосиф Сталин':'Сталин, Иосиф Виссарионович','Чан Кайши':'Чан Кайши','Эдвард Бенеш':'Бенеш, Эдвард','Клемент Готвальд':'Готвальд, Клемент',
- 'Болеслав Берут':'Берут, Болеслав','Эдвард Охаб':'Охаб, Эдвард','Шарль де Голль':'Де Голль, Шарль','Клемент Эттли':'Эттли, Клемент','Георгий Маленков':'Маленков, Георгий Максимилианович'};
+ 'Болеслав Берут':'Берут, Болеслав','Эдвард Охаб':'Охаб, Эдвард','Шарль де Голль':'Де Голль, Шарль','Клемент Эттли':'Эттли, Клемент','Георгий Маленков':'Маленков, Георгий Максимилианович','Дуайт Эйзенхауэр':'Эйзенхауэр, Дуайт','Бернард Монтгомери':'Монтгомери, Бернард','Конрад Аденауэр':'Аденауэр, Конрад','Вильгельм Пик':'Пик, Вильгельм','Джавахарлал Неру':'Неру, Джавахарлал',
+ 'Люциус Клей':'Клей, Люциус','Людвиг Эрхард':'Эрхард, Людвиг','Вальтер Ульбрихт':'Ульбрихт, Вальтер','Брайан Робертсон':'Робертсон, Брайан','Лал Бахадур Шастри':'Шастри, Лал Бахадур'};
 function wBase(){return'https://ru.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages%7Cextracts%7Cinfo&inprop=url&piprop=thumbnail&pithumbsize=600&exintro=1&explaintext=1&exchars=800';}
 function wPick(j,yr){var P=(j&&j.query&&j.query.pages)||{},a=Object.keys(P).map(function(k){return P[k];}).filter(function(q){return q&&!q.missing&&q.thumbnail&&q.thumbnail.source;}).sort(function(m,n){return(m.index||99)-(n.index||99);});
- for(var i=0;i<a.length;i++){if(!yr||String(a[i].extract||'').indexOf(yr)>=0)return{url:a[i].thumbnail.source,page:a[i].fullurl,title:a[i].title};}return null;}
+ for(var i=0;i<a.length;i++){if(!yr||String(a[i].extract||'').indexOf(yr)>=0)return{url:a[i].thumbnail.source,page:a[i].fullurl,title:a[i].title,ex:String(a[i].extract||'').slice(0,600)};}return null;}
 async function wikiLookup(x){var l=x.l,yr=l.born?String(l.born):'',nm=String(l.name).replace(/\s*\(.*\)\s*$/,'').trim(),tr=[];
  if(HINT[l.name])tr.push('&titles='+encodeURIComponent(HINT[l.name]));
  tr.push('&titles='+encodeURIComponent(nm));
@@ -90,17 +164,23 @@ async function generate(x){var p=promptOf(x),blob=null,src='';
  if(!blob)return null;return{blob:await shrink(blob),src:src};}
 
 /* портрет: Promise<url> или null */
-function getPortrait(x,force){var k=keyOf(x);
+function getPortrait(x,force){if(noPhoto(x))return Promise.resolve(null);var k=keyOf(x);
  if(force){delete MEM[k];delete NEG[k];}
  if(MEM[k])return Promise.resolve(MEM[k]);
  if(BUSY[k])return BUSY[k];
  BUSY[k]=(async function(){
   if(!force){var b=await dbGet(k);if(b){return MEM[k]=URL.createObjectURL(b);}
    if(!NEG[k]){var f=await staticFile(x);if(f)return MEM[k]=f;NEG[k]=1;}}
-  var w=await queue(function(){return wikiLookup(x);});
-  if(w){var wb=null;try{var rr=await fetch(w.url);if(rr.ok)wb=await rr.blob();}catch(e){}
+  var web=!x.l.manual||x.l.real,w=web?await queue(function(){return wikiLookup(x);}):null;
+  if(w){if(x.l.qid&&w.ex){var PP=wdc().p;if(PP[x.l.qid]){PP[x.l.qid].ex=w.ex;wdSave();}}
+   var wb=null;try{var rr=await fetch(w.url);if(rr.ok)wb=await rr.blob();}catch(e){}
    if(wb){wb=await shrink(wb);await dbSet(k,wb);metaSet(k,{page:w.page,title:w.title});return MEM[k]=URL.createObjectURL(wb);}
    metaSet(k,{page:w.page,title:w.title});return MEM[k]=w.url;}
+  var cm=web?await queue(function(){return wdImage(x);}):null;
+  if(cm){var cb=null;try{var cr=await fetch(cm.url);if(cr.ok)cb=await cr.blob();}catch(e){}
+   metaSet(k,{page:cm.page,title:cm.title,lbl:'Викисклад'});
+   if(cb){cb=await shrink(cb);await dbSet(k,cb);return MEM[k]=URL.createObjectURL(cb);}
+   return MEM[k]=cm.url;}
   if(!cfg().gen)return null;
   var g=await queue(function(){return generate(x);});
   if(!g)return null;metaSet(k,null);await dbSet(k,g.blob);return MEM[k]=URL.createObjectURL(g.blob);
@@ -132,12 +212,13 @@ function modal(){var m=$('vx-modal');if(m)return m;m=document.createElement('div
  m.addEventListener('click',function(e){if(e.target===m)m.classList.remove('on');});return m;}
 function status(){var c=cfg();if(!c.key)return'OpenAI: ключ не задан (портреты рисуются бесплатным способом)';if(!c.openai)return'OpenAI: выключен';
  if(sess.off)return'OpenAI: лимит или ошибка ключа, сейчас работает бесплатный способ (до перезагрузки страницы)';if(Date.now()<sess.until)return'OpenAI: короткая пауза из-за частых запросов';return'OpenAI: включён';}
-function srcLine(x){var m=metaGet()[keyOf(x)];return m&&m.page?'Фото: <a href="'+esc(m.page)+'" target="_blank" rel="noopener" style="color:#e8d9a8">Википедия — '+esc(m.title||'')+'</a>. Лицензия фото указана на странице источника.':'Фото не найдено: показаны инициалы. Можно загрузить своё.';}
+function srcLine(x){var m=metaGet()[keyOf(x)];return m&&m.page?'Фото: <a href="'+esc(m.page)+'" target="_blank" rel="noopener" style="color:#e8d9a8">'+esc(m.lbl||'Википедия')+' — '+esc(m.title||'')+'</a>. Лицензия фото указана на странице источника.':'Фото не найдено: показан значок-заглушка. Можно загрузить своё.';}
 function openModal(x,showCfg){cur=x;var m=modal(),box=$('vx-box'),l=x.l,c=cfg();
  box.innerHTML='<img class="big" alt=""><h3>'+esc(l.name)+'</h3><div class="sub">'+esc(l.title)+' · '+esc(x.c)+'</div>'+
-  '<div class="sub">'+esc(l.party||'')+(l.born?' · '+esc(l.born)+' — '+esc(l.diedAt||l.death||'?'):'')+'</div>'+(l.bio?'<p>'+esc(l.bio)+'</p>':'')+
-  '<div class="row"><button data-a="re">🔄 Найти заново</button><button data-a="up">📁 Загрузить своё</button><button data-a="cf">⚙ Настройки</button><button data-a="x">Закрыть</button></div>'+
+  '<div class="sub">'+esc(l.party||'')+(l.born?' · '+esc(l.born)+(l.auto?(l.diedAt?' — '+esc(l.diedAt):''):' — '+esc(l.diedAt||l.death||'?')):'')+'</div>'+(l.bio?'<p>'+esc(l.bio)+'</p>':'')+
+  '<div class="row"><button data-a="re">🔄 Найти заново</button><button data-a="up">📁 Загрузить своё</button>'+((l.auto||l.manual)?'<button data-a="ed">✏️ Указать лидера</button>':'')+(l.manual?'<button data-a="rs">↩ Убрать своего лидера</button>':'')+'<button data-a="cf">⚙ Настройки</button><button data-a="x">Закрыть</button></div>'+
   '<input type="file" accept="image/*" id="vx-file" style="display:none">'+
+  '<div id="vx-edit" style="display:none"><label>Имя<input id="vx-en" value="'+esc(l.manual?l.name:'')+'"></label><label>Должность<input id="vx-et" value="'+esc(l.manual?l.title:'Глава государства')+'"></label><label>Описание<input id="vx-eb" value="'+esc(l.manual?l.bio||'':'')+'"></label><label><input type="checkbox" id="vx-er"'+(l.real?' checked':'')+'>Это реальный человек: искать его фото в Википедии</label><div class="row"><button data-a="sl">Сохранить лидера</button></div></div>'+
   '<div id="vx-cfg" style="display:'+(showCfg?'block':'none')+'"><label><input type="checkbox" id="vx-gen"'+(c.gen?' checked':'')+'>Если фото в Википедии не найдено, нарисовать ИИ (лица будут вымышленными)</label><label>Ключ OpenAI API (хранится только в этом браузере)<input id="vx-key" type="password" autocomplete="off" placeholder="sk-..." value="'+esc(c.key)+'"></label>'+
   '<label>Модель<input id="vx-model" value="'+esc(c.model)+'"></label><label>Качество<select id="vx-q"><option>low</option><option>medium</option><option>high</option></select></label>'+
   '<label><input type="checkbox" id="vx-on"'+(c.openai?' checked':'')+'>При рисовании сначала OpenAI (если есть ключ), при лимите бесплатный способ</label>'+
@@ -145,6 +226,11 @@ function openModal(x,showCfg){cur=x;var m=modal(),box=$('vx-box'),l=x.l,c=cfg();
  $('vx-q').value=c.quality;setImg(box.querySelector('img.big'),x);m.classList.add('on');
  box.onclick=function(e){var a=e.target.getAttribute&&e.target.getAttribute('data-a');if(!a)return;
   if(a==='x')m.classList.remove('on');
+  else if(a==='ed'){var ed=$('vx-edit');ed.style.display=ed.style.display==='none'?'block':'none';}
+  else if(a==='sl'){var nm=$('vx-en').value.trim();if(!nm)return say('Укажите имя лидера');if(!window.G)return;G.leaders=G.leaders||{};
+   G.leaders[cur.c]={name:nm.slice(0,60),title:($('vx-et').value.trim()||'Глава государства').slice(0,80),party:'Беспартийный',born:'',death:null,bio:$('vx-eb').value.trim().slice(0,500),succ:null,dead:false,history:[],manual:1,real:$('vx-er').checked?1:0};
+   try{window.persistPax&&persistPax();}catch(e){}m.classList.remove('on');refresh();say('Лидер сохранён');}
+  else if(a==='rs'){if(window.G&&G.leaders&&G.leaders[cur.c]&&G.leaders[cur.c].manual){delete G.leaders[cur.c];try{window.persistPax&&persistPax();}catch(e){}}m.classList.remove('on');refresh();say('Лидер убран');}
   else if(a==='cf'){var d=$('vx-cfg');d.style.display=d.style.display==='none'?'block':'none';}
   else if(a==='re'){dbDel(keyOf(cur));metaSet(keyOf(cur),null);setImg(box.querySelector('img.big'),cur,true);setTimeout(function(){var e=$('vx-src');if(e)e.innerHTML=srcLine(cur);refresh();},4000);}
   else if(a==='up')$('vx-file').click();
@@ -159,6 +245,7 @@ function copyPrompts(){var L=(window.G&&G.leaders)||{},out=['Нарисуй ка
 /* карточка страны на карте */
 var lastTitle='',lastKey='';
 function refresh(){
+ try{addExtra();}catch(e){}
  var card=$('pax-country-card'),t=$('pax-country-title');
  if(card&&t&&card.style.display!=='none'){var name=t.textContent.trim(),x=leaderOf(name),rel=$('pax-country-rel'),box=$('vx-lead');
   if(!x){if(box)box.style.display='none';}
