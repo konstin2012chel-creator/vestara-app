@@ -4125,10 +4125,23 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
   <div id="lobbyCreatePanel" class="lobby-panel">
     <h3>Создание комнаты</h3>
     <button class="primary" style="width:100%;padding:14px" onclick="Net.createRoom()" id="btnCreateRoom">Создать комнату</button>
+    <button type="button" id="btnCreateOffline" onclick="OFF.createRoomOffline()" style="width:100%;margin-top:8px;padding:8px;font-size:12px;background:transparent;color:var(--dim)">Сервер недоступен? Создать комнату без сервера</button>
     <div id="createRoomResult" style="margin-top:16px;display:none">
       <div class="room-code-hint">Код комнаты:</div>
       <div class="room-code-display" id="roomCodeDisplay" onclick="copyRoomCode()">------</div>
       <div class="room-code-hint">Нажмите на код, чтобы скопировать</div>
+      <details class="off-box" id="offHost">
+        <summary>Не получается подключиться? Подключение без сервера (по коду)</summary>
+        <p>Работает даже если сервер мультиплеера заблокирован. Игрок получает от вас код, отвечает своим, и вы соединяетесь напрямую. На каждого игрока — свой код.</p>
+        <p><b>Шаг 1.</b> Создайте код и отправьте его игроку (Telegram, ВК и т. п.).</p>
+        <button type="button" onclick="OFF.hostMake()">Создать код для игрока</button>
+        <textarea id="offOfferOut" readonly rows="3" placeholder="Здесь появится код для игрока"></textarea>
+        <button type="button" onclick="OFF.copy('offOfferOut')">Скопировать код</button>
+        <p><b>Шаг 2.</b> Игрок пришлёт ответный код — вставьте его сюда:</p>
+        <textarea id="offAnswerIn" rows="3" placeholder="Ответный код игрока"></textarea>
+        <button class="primary" type="button" onclick="OFF.hostAccept()">Подключить игрока</button>
+        <div class="lobby-status" id="offHostStatus"></div>
+      </details>
       <h3 style="margin-top:20px">Пригласить игрока</h3>
       <div class="inv-send-row">
         <input type="text" id="invNickInput" placeholder="Ник игрока" maxlength="20" list="invFriendsList" autocomplete="off">
@@ -4179,6 +4192,17 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <div class="lobby-actions">
       <button class="primary" onclick="Net.joinRoom()" id="btnJoinRoom">Присоединиться</button>
     </div>
+    <details class="off-box" id="offJoin">
+      <summary>Не получается подключиться? Подключение без сервера (по коду)</summary>
+      <p>Работает даже если сервер мультиплеера заблокирован. Нужен код от хоста.</p>
+      <p><b>Шаг 1.</b> Вставьте код, который прислал хост:</p>
+      <textarea id="offOfferIn" rows="3" placeholder="Код от хоста"></textarea>
+      <button class="primary" type="button" onclick="OFF.joinMake()">Продолжить</button>
+      <p><b>Шаг 2.</b> Скопируйте ответный код и отправьте хосту. Подключение произойдёт само, как только хост его примет.</p>
+      <textarea id="offAnswerOut" readonly rows="3" placeholder="Здесь появится ответный код"></textarea>
+      <button type="button" onclick="OFF.copy('offAnswerOut')">Скопировать ответный код</button>
+      <div class="lobby-status" id="offJoinStatus"></div>
+    </details>
     <div id="joinRoomResult" style="margin-top:16px;display:none">
       <h3>Вы в комнате — ждите хоста</h3>
       <div id="joinInfo" class="mp-info-line"></div>
@@ -16647,6 +16671,7 @@ function availableFixes(){
   if (ls('vs_peer_server') && netBad) f.push({ id: 'custom', on: true, t: 'Вернуть стандартный сервер мультиплеера', h: 'Сейчас задан свой сервер, и он не отвечает. Настройка будет удалена.' });
   if ((netBad || natBad) && !compatOn()) f.push({ id: 'compat', on: true, t: 'Включить режим совместимости', h: 'Добавит запасные серверы для установки соединения между игроками.' });
   if (stuckNow()) f.push({ id: 'stuck', on: true, t: 'Сбросить зависшее подключение', h: 'Остановит незавершённую попытку входа в комнату, чтобы начать заново.' });
+  if (netBad && window.OFF) f.push({ id: 'manual', on: true, t: 'Открыть «Подключение без сервера (по коду)»', h: 'Не требует сервера мультиплеера: игроки обмениваются кодами (например, в Telegram) и соединяются напрямую.' });
   if ((last.lib === false || netBad) && (('serviceWorker' in navigator) || ('caches' in window)))
     f.push({ id: 'cache', on: last.lib === false, t: 'Очистить кэш сайта и сервис-воркер', h: 'Удалит устаревшие загруженные файлы игры. Аккаунты, друзья и сохранения не затрагиваются. После этого нужно обновить страницу.' });
   return f;
@@ -16693,6 +16718,7 @@ async function doFix(){
     } catch(e){ bad('Не удалось очистить кэш', String(e && e.message || e)); }
   }
   try { if (window.INV){ INV.stop(); INV.start(); } } catch(e){}   // приглашения переподключаются с новыми настройками
+  if (want.manual && window.OFF){ close(); OFF.reveal(); return; }
   await run();
 }
 async function run(){
@@ -16725,9 +16751,9 @@ async function run(){
     var w = await wsTest(); last.ws = w.ok;
     if (w.ok) set(i, 'ok', 'Сервер мультиплеера доступен', w.ms + ' мс');
     else { set(i, 'bad', 'Нет связи с сервером мультиплеера', w.host + ' не отвечает или заблокирован.');
-      advice.push('Отключите VPN/прокси на время игры.');
-      advice.push('Добавьте этот сайт в исключения блокировщика рекламы и «защиты от отслеживания» браузера (Brave, Opera, Firefox).');
-      advice.push('Если не помогло — смените сеть (например, мобильный интернет вместо Wi-Fi) или временно отключите «веб-защиту» антивируса.'); }
+      advice.push('Самое надёжное: «Подключение без сервера (по коду)» — нажмите «Устранить проблемы» и выберите этот пункт. Сервер для него не нужен.');
+      advice.push('Если сервер блокирует провайдер — помогает ВКЛЮЧЁННЫЙ VPN; если, наоборот, мешает VPN/прокси — отключите его на время игры.');
+      advice.push('Добавьте этот сайт в исключения блокировщика рекламы и «защиты от отслеживания» браузера (Brave, Opera, Firefox); можно сменить сеть (мобильный интернет вместо Wi-Fi) или временно отключить «веб-защиту» антивируса.'); }
 
     i = add('run', 'Прямое соединение между игроками (NAT)…');
     var st = await stunTest(); last.nat = st ? !!(st.srflx || st.relay) : null;
@@ -16805,6 +16831,216 @@ function notify(from){
 });
 
 window.CONN = { open: open, gate: gate, run: run, notify: notify, compatOn: compatOn, applyCompat: applyCompat };
+})();
+</script>
+
+<!-- VESTARA: ПОДКЛЮЧЕНИЕ БЕЗ СЕРВЕРА (по кодам, прямое соединение WebRTC) -->
+<style>
+.off-box{margin:14px 0;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:rgba(212,175,55,.04)}
+.off-box summary{cursor:pointer;font-size:13px;color:var(--accent2);font-weight:600}
+.off-box p{font-size:12px;line-height:1.5;color:var(--dim);margin:8px 0 6px}
+.off-box textarea{display:block;width:100%;margin:6px 0;padding:8px;font:11px/1.35 ui-monospace,Consolas,monospace;color:var(--text);background:var(--elev);border:1px solid var(--border);border-radius:6px;resize:vertical;word-break:break-all}
+.off-box button{margin:2px 6px 2px 0;font-size:13px}
+</style>
+<script>
+(function(){
+'use strict';
+if (!window.Net || !window.MP) return;
+var CODE_RE = /^[A-HJ-NP-Z2-9]{8}$/, ID_RE = /^vsm-[a-z0-9]{12}$/, MAXLEN = 24000, MAXRAW = 100000;
+var H = { pc: null, dc: null }, J = { pc: null, timer: null };
+
+function $(id){ return document.getElementById(id); }
+function say(id, msg, bad){ var el = $(id); if (!el) return; el.textContent = msg || ''; el.className = 'lobby-status' + (bad ? ' error' : ''); }
+function rnd(n){ var a = new Uint8Array(n), s = ''; (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function(_, i){ a[i] = Math.random() * 256; });
+  for (var i = 0; i < n; i++) s += 'abcdefghijklmnopqrstuvwxyz0123456789'[a[i] % 36]; return s; }
+function ice(){
+  var a = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' },
+           { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }];
+  try { var t = JSON.parse(localStorage.getItem('vs_turn') || 'null');
+    if (t && /^(turns?|stuns?):/i.test(String(t.url || ''))){ var o = { urls: String(t.url) }; if (t.user) o.username = String(t.user); if (t.cred) o.credential = String(t.cred); a.push(o); } } catch(e){}
+  return a;
+}
+
+// ---------- упаковка кодов ----------
+function toB64(bytes){ var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function fromB64(str){ str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; var s = atob(str), b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+async function pack(obj){
+  var bytes = new TextEncoder().encode(JSON.stringify(obj));
+  if (typeof CompressionStream === 'function'){
+    try { var cs = new CompressionStream('deflate'), w = cs.writable.getWriter(); w.write(bytes); w.close();
+      var buf = await new Response(cs.readable).arrayBuffer(); return 'VS1z.' + toB64(new Uint8Array(buf)); } catch(e){}
+  }
+  return 'VS1.' + toB64(bytes);
+}
+async function unpack(text){
+  text = String(text || '').replace(/[\s"'“”«»`]/g, '');
+  if (!text) throw new Error('Вставьте код');
+  if (text.length > MAXLEN) throw new Error('Код слишком длинный — похоже, это не код подключения');
+  var m = /^VS1(z?)\.([A-Za-z0-9_-]+)$/.exec(text);
+  if (!m) throw new Error('Это не похоже на код подключения. Скопируйте его целиком');
+  var bytes;
+  try { bytes = fromB64(m[2]); } catch(e){ throw new Error('Код повреждён — скопируйте его целиком'); }
+  if (m[1]){
+    if (typeof DecompressionStream !== 'function') throw new Error('Этот браузер не умеет читать такие коды — обновите браузер');
+    try { var ds = new DecompressionStream('deflate'), w = ds.writable.getWriter(); w.write(bytes); w.close();
+      var buf = await new Response(ds.readable).arrayBuffer();
+      if (buf.byteLength > MAXRAW) throw 0; bytes = new Uint8Array(buf); } catch(e){ throw new Error('Код повреждён — скопируйте его целиком'); }
+  }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch(e){ throw new Error('Код повреждён — скопируйте его целиком'); }
+}
+function gathered(pc, ms){
+  return new Promise(function(res){
+    if (pc.iceGatheringState === 'complete') return res();
+    var t = setTimeout(done, ms || 5000);
+    function done(){ clearTimeout(t); pc.onicegatheringstatechange = null; res(); }
+    pc.onicegatheringstatechange = function(){ if (pc.iceGatheringState === 'complete') done(); };
+  });
+}
+
+// ---------- «соединение» с тем же интерфейсом, что у PeerJS DataConnection ----------
+function ManualConn(pc, dc, peerId){
+  var self = this; this.peer = peerId; this.pc = pc; this.dc = dc; this.open = dc.readyState === 'open'; this._h = {}; this._closed = false;
+  dc.onopen = function(){ self.open = true; self._emit('open'); };
+  dc.onmessage = function(e){ var d; try { d = JSON.parse(e.data); } catch(err){ return; } self._emit('data', d); };
+  dc.onclose = function(){ self._gone(); };
+  dc.onerror = function(){ self._gone(); };
+  pc.onconnectionstatechange = function(){ if (pc.connectionState === 'failed' || pc.connectionState === 'closed') self._gone(); };
+}
+ManualConn.prototype.on = function(ev, fn){ (this._h[ev] = this._h[ev] || []).push(fn); return this; };
+ManualConn.prototype._emit = function(ev, a){ (this._h[ev] || []).slice().forEach(function(f){ try { f(a); } catch(e){ console.warn('[OFF]', e); } }); };
+ManualConn.prototype._gone = function(){ if (this._closed) return; this._closed = true; this.open = false; this._emit('close'); };
+ManualConn.prototype.send = function(d){ if (!this.open) throw new Error('closed'); this.dc.send(JSON.stringify(d)); };
+ManualConn.prototype.close = function(){ var was = this.open; this.open = false; try { this.dc.close(); } catch(e){} try { this.pc.close(); } catch(e){} this._gone(); };
+
+function acceptHostConn(conn){
+  Net.conns[conn.peer] = conn;
+  conn.on('data', function(d){ Net.handleMessage(d, conn); });
+  conn.on('close', function(){ MP.onPeerClosed(conn); });
+  conn.on('error', function(){ MP.onPeerClosed(conn); });
+}
+function closeHostPending(){ try { if (H.dc) H.dc.close(); } catch(e){} try { if (H.pc) H.pc.close(); } catch(e){} H.pc = H.dc = null; }
+function closeJoinPending(){ clearTimeout(J.timer); J.timer = null; try { if (J.pc) J.pc.close(); } catch(e){} J.pc = null; }
+function noRtc(id){ if (typeof RTCPeerConnection === 'undefined'){ say(id, 'В этом браузере недоступен WebRTC — нужен свежий Chrome, Edge, Firefox или Safari', true); return true; } return false; }
+
+// ---------- хост ----------
+async function hostMake(){
+  if (!(Net.isHost && Net.roomCode && Net.peer)){ say('offHostStatus', 'Сначала создайте комнату', true); return; }
+  if (noRtc('offHostStatus')) return;
+  closeHostPending(); say('offHostStatus', 'Создаём код…');
+  try {
+    var pc = new RTCPeerConnection({ iceServers: ice() }), dc = pc.createDataChannel('vs', { ordered: true });
+    H.pc = pc; H.dc = dc;
+    await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
+    if (H.pc !== pc) return;
+    $('offOfferOut').value = await pack({ t: 'offer', s: pc.localDescription.sdp, code: Net.roomCode });
+    say('offHostStatus', 'Код создан. Отправьте его игроку, затем вставьте ответный код ниже.');
+  } catch(e){ console.warn('[OFF]', e); say('offHostStatus', 'Не удалось создать код: ' + (e && e.message || e), true); }
+}
+async function hostAccept(){
+  var a;
+  try { a = await unpack($('offAnswerIn').value); } catch(e){ say('offHostStatus', e.message, true); return; }
+  if (!H.pc || !H.dc){ say('offHostStatus', 'Сначала создайте код для игрока (шаг 1)', true); return; }
+  if (!a || a.t !== 'answer' || typeof a.s !== 'string' || a.s.indexOf('v=0') !== 0 || a.s.length > 20000){ say('offHostStatus', 'Это не ответный код игрока', true); return; }
+  if (a.code !== Net.roomCode){ say('offHostStatus', 'Этот ответ относится к другой комнате', true); return; }
+  if (!ID_RE.test(String(a.id || ''))){ say('offHostStatus', 'Код повреждён', true); return; }
+  if (Net.conns[a.id]){ say('offHostStatus', 'Этот игрок уже подключён', true); return; }
+  var pc = H.pc, dc = H.dc; H.pc = H.dc = null;
+  var conn = new ManualConn(pc, dc, a.id), done = false;
+  var to = setTimeout(function(){ if (done) return; done = true; conn.close(); say('offHostStatus', 'Не удалось соединиться напрямую (строгий NAT, VPN или фаервол). Создайте код заново и попробуйте ещё раз', true); }, 30000);
+  conn.on('open', function(){ if (done) return; done = true; clearTimeout(to); acceptHostConn(conn);
+    say('offHostStatus', 'Игрок подключён ✓ Для следующего игрока создайте новый код.'); $('offOfferOut').value = ''; $('offAnswerIn').value = ''; });
+  try { await pc.setRemoteDescription({ type: 'answer', sdp: a.s }); say('offHostStatus', 'Соединяемся с игроком…'); }
+  catch(e){ done = true; clearTimeout(to); conn.close(); say('offHostStatus', 'Код не подошёл: ' + (e && e.message || e), true); }
+}
+
+// ---------- игрок ----------
+async function joinMake(){
+  if (Auth.isGuest){ toast('Гостям недоступен мультиплеер'); return; }
+  if (Net.peer || Net._timer){ say('offJoinStatus', 'Вы уже в комнате или идёт подключение — сначала покиньте её', true); return; }
+  if (noRtc('offJoinStatus')) return;
+  var o;
+  try { o = await unpack($('offOfferIn').value); } catch(e){ say('offJoinStatus', e.message, true); return; }
+  if (!o || o.t !== 'offer' || typeof o.s !== 'string' || o.s.indexOf('v=0') !== 0 || o.s.length > 20000 || !CODE_RE.test(String(o.code || ''))){ say('offJoinStatus', 'Это не код от хоста', true); return; }
+  closeJoinPending(); say('offJoinStatus', 'Готовим ответный код…');
+  var myId = 'vsm-' + rnd(12);
+  try {
+    var pc = new RTCPeerConnection({ iceServers: ice() }); J.pc = pc;
+    var finished = false;
+    pc.ondatachannel = function(e){
+      var conn = new ManualConn(pc, e.channel, 'paxai-room-' + o.code);
+      var fin = function(){ if (finished) return; finished = true; clearTimeout(J.timer); finishJoin(conn, o.code, myId, pc); };
+      if (conn.open) fin(); else conn.on('open', fin);
+    };
+    await pc.setRemoteDescription({ type: 'offer', sdp: o.s });
+    await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
+    if (J.pc !== pc) return;
+    $('offAnswerOut').value = await pack({ t: 'answer', s: pc.localDescription.sdp, id: myId, code: o.code });
+    say('offJoinStatus', 'Ответный код готов. Отправьте его хосту — подключение произойдёт автоматически.');
+    J.timer = setTimeout(function(){ if (finished || J.pc !== pc) return; closeJoinPending(); say('offJoinStatus', 'Хост не успел принять код. Начните заново — запросите у хоста новый код', true); }, 180000);
+  } catch(e){ console.warn('[OFF]', e); closeJoinPending(); say('offJoinStatus', 'Не удалось подготовить ответ: ' + (e && e.message || e), true); }
+}
+function finishJoin(conn, code, myId, pc){
+  if (Net.peer){ try { conn.close(); } catch(e){} return; }
+  Net.roomCode = code; Net.hostPeerId = 'paxai-room-' + code; Net.isHost = false;
+  Net.peer = { id: myId, destroyed: false, disconnected: false, on: function(){}, destroy: function(){ this.destroyed = true; try { pc.close(); } catch(e){} } };
+  Net.hostConn = conn; J.pc = null;
+  conn.on('data', function(d){ Net.handleMessage(d, conn); });
+  conn.on('close', function(){ if (Net.hostConn !== conn) return; MP.exitToMenu('Соединение с хостом потеряно'); });
+  conn.on('error', function(){ if (Net.hostConn !== conn) return; MP.exitToMenu('Ошибка соединения с хостом'); });
+  say('joinStatus', 'Подключено ✓ (без сервера)');
+  var bj = $('btnJoinRoom'); if (bj) bj.disabled = true;
+  var jr = $('joinRoomResult'); if (jr) jr.style.display = 'block';
+  say('offJoinStatus', 'Подключено ✓');
+  Net.send({ type: 'lobby:hello', nickname: MP.cleanNick(Auth.current) });
+}
+
+// ---------- комната без сервера ----------
+function createRoomOffline(){
+  if (Auth.isGuest){ toast('Гостям недоступен мультиплеер'); return; }
+  if (Net.peer || Net._timer){ toast('Вы уже в комнате или идёт подключение'); return; }
+  var code = Net.generateCode();
+  Net.roomCode = code; Net.isHost = true; Net.hostPeerId = 'paxai-room-' + code; Net._retries = 0;
+  var stub = { id: Net.hostPeerId, destroyed: false, disconnected: false, on: function(){}, destroy: function(){ this.destroyed = true; } };
+  Net.peer = stub;
+  say('createStatus', 'Комната создана ✓ (без сервера: игроков подключайте по кодам)');
+  ['btnCreateRoom', 'btnCreateOffline'].forEach(function(id){ var b = $(id); if (b) b.disabled = true; });
+  var r = $('createRoomResult'); if (r) r.style.display = 'block';
+  var d = $('roomCodeDisplay'); if (d) d.textContent = code;
+  MP.resetRoom(); MP.loadBans();
+  MP.lobbyPlayers[stub.id] = { nickname: MP.cleanNick(Auth.current), isHost: true, country: null };
+  MP.onSettingsChange();
+  var oh = $('offHost'); if (oh) oh.open = true;
+}
+
+// ---------- прочее ----------
+function copy(id){
+  var el = $(id); if (!el || !el.value){ toast('Пока нечего копировать'); return; }
+  try { if (typeof copyToClipboard === 'function') copyToClipboard(el.value); else { el.select(); document.execCommand('copy'); } toast('Код скопирован'); }
+  catch(e){ try { el.select(); } catch(_){} toast('Выделите код и скопируйте вручную'); }
+}
+function reveal(){
+  var lobby = $('lobbyScreen');
+  if (lobby && !lobby.classList.contains('active') && typeof goToLobby === 'function') goToLobby();
+  if (!lobby || !lobby.classList.contains('active')) return;
+  var host = Net.isHost && Net.peer;
+  selectLobbyTab(host ? 'create' : 'join');
+  var d = $(host ? 'offHost' : 'offJoin'); if (d){ d.open = true; try { d.scrollIntoView({ block: 'center' }); } catch(e){} }
+}
+function resetUi(){
+  closeHostPending(); closeJoinPending();
+  ['offOfferOut', 'offAnswerIn', 'offOfferIn', 'offAnswerOut'].forEach(function(id){ var e = $(id); if (e) e.value = ''; });
+  ['offHostStatus', 'offJoinStatus'].forEach(function(id){ say(id, ''); });
+  var b = $('btnCreateOffline'); if (b) b.disabled = false;
+}
+try {
+  var oLeave = Net.leaveRoom;
+  Net.leaveRoom = function(){ closeHostPending(); closeJoinPending(); return oLeave.apply(this, arguments); };
+  var oReset = MP.resetLobbyUI;
+  MP.resetLobbyUI = function(){ var r = oReset.apply(this, arguments); try { resetUi(); } catch(e){} return r; };
+} catch(e){}
+
+window.OFF = { hostMake: hostMake, hostAccept: hostAccept, joinMake: joinMake, createRoomOffline: createRoomOffline, copy: copy, reveal: reveal, resetUi: resetUi,
+  _pack: pack, _unpack: unpack };
 })();
 </script>
 <script>if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
