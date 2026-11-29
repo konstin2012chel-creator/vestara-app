@@ -4086,6 +4086,10 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <button id="start-btn" class="primary" onclick="startSingle()">Начать одиночную игру</button>
   </div>
   <div id="multiSettings" style="display:none">
+    <div class="inv-row">
+      <span>Приглашения от других игроков</span>
+      <button type="button" class="inv-bell" title="Приглашения" onclick="INV.toggle()">🔔<span class="inv-badge" style="display:none">0</span></button>
+    </div>
     <button id="start-btn-mp" class="primary" onclick="goToLobby()">Перейти в лобби →</button>
   </div>
   <div id="setup-error"></div>
@@ -4103,6 +4107,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
       <span class="pax-account-label">АККАУНТ</span><b id="lobbyUserNick">—</b>
     </div>
     <h2>Лобби</h2>
+    <button type="button" class="inv-bell" title="Приглашения" onclick="INV.toggle()">🔔<span class="inv-badge" style="display:none">0</span></button>
     <button onclick="goBackToSetup()">← В меню</button>
   </div>
   <div class="lobby-tabs">
@@ -4120,6 +4125,13 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
       <div class="room-code-hint">Код комнаты:</div>
       <div class="room-code-display" id="roomCodeDisplay" onclick="copyRoomCode()">------</div>
       <div class="room-code-hint">Нажмите на код, чтобы скопировать</div>
+      <h3 style="margin-top:20px">Пригласить игрока</h3>
+      <div class="inv-send-row">
+        <input type="text" id="invNickInput" placeholder="Ник игрока" maxlength="20" list="invFriendsList" autocomplete="off">
+        <datalist id="invFriendsList"></datalist>
+        <button class="primary" type="button" onclick="INV.sendFromInput()">📨 Пригласить</button>
+      </div>
+      <div class="lobby-status" id="invSendStatus"></div>
       <h3 style="margin-top:20px">Игроки</h3>
       <div id="playersListHost"></div>
       <div id="bansListHost"></div>
@@ -16223,6 +16235,253 @@ window.PAX_pbkdf2Check = async function(p, u){
 
 </script>
 
+
+<!-- VESTARA: ПРИГЛАШЕНИЯ В МУЛЬТИПЛЕЕР ПО НИКУ (🔔) -->
+<style>
+.inv-bell{position:relative;padding:6px 11px;font-size:18px;line-height:1}
+.inv-bell.ring{animation:invRing .9s ease 1}
+@keyframes invRing{0%,100%{transform:rotate(0)}15%{transform:rotate(18deg)}30%{transform:rotate(-16deg)}45%{transform:rotate(12deg)}60%{transform:rotate(-8deg)}75%{transform:rotate(4deg)}}
+.inv-badge{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.inv-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:rgba(212,175,55,.05);font-size:12px;color:var(--dim)}
+.inv-send-row{display:flex;gap:8px;margin-top:8px}
+.inv-send-row input{flex:1;min-width:0}
+#invPanel{position:fixed;top:64px;right:16px;width:min(360px,calc(100vw - 24px));max-height:65vh;overflow:auto;z-index:99996;background:var(--panel);border:1px solid var(--accent);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.7);display:none}
+#invPanel.open{display:block}
+.inv-ph{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);font-weight:700;color:var(--accent)}
+.inv-ph button{padding:2px 9px;font-size:13px}
+.inv-empty{padding:22px 14px;text-align:center;color:var(--dim);font-size:13px}
+.inv-item{padding:12px 14px;border-bottom:1px solid var(--border)}
+.inv-item:last-child{border-bottom:0}
+.inv-t{font-size:14px;line-height:1.35}
+.inv-t b{color:var(--accent2)}
+.inv-m{margin-top:3px;font-size:11px;color:var(--dim)}
+.inv-b{display:flex;gap:8px;margin-top:10px}
+.inv-b button{flex:1;padding:7px 10px;font-size:13px}
+</style>
+<div id="invPanel" role="dialog" aria-label="Приглашения"></div>
+<script>
+(function(){
+'use strict';
+var PREFIX = 'vestara-inbox-', EXPIRE = 30 * 60 * 1000, MAX_ITEMS = 20, CODE_RE = /^[A-HJ-NP-Z2-9]{8}$/;
+var S = { peer: null, nick: null, ready: false, timer: null, tries: 0, items: [], pend: {} };
+
+function $(id){ return document.getElementById(id); }
+function esc(x){ return String(x).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function cleanNick(n){ return String(n == null ? '' : n).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20); }
+function me(){ return (window.Auth && Auth.current && !Auth.isGuest) ? Auth.current : null; }
+
+// короткий детерминированный хэш ника → безопасный id для PeerJS (ники бывают кириллическими)
+function cyrb53(str, seed){
+  var h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+  for (var i = 0, ch; i < str.length; i++){ ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+}
+function pad(n){ var t = n.toString(16); while (t.length < 14) t = '0' + t; return t; }
+function inboxId(nick){ var k = 'vestara::' + String(nick).trim().toLowerCase(); return PREFIX + pad(cyrb53(k, 1)) + pad(cyrb53(k, 2)); }
+
+// ---------- хранение ----------
+function key(){ return 'vs_invites_' + String(S.nick || '').toLowerCase(); }
+function load(){
+  S.items = [];
+  try { var a = JSON.parse(localStorage.getItem(key()) || '[]'); if (Array.isArray(a)) S.items = a.filter(valid); } catch(e){}
+  prune();
+}
+function save(){ try { localStorage.setItem(key(), JSON.stringify(S.items)); } catch(e){} }
+function valid(it){ return it && typeof it.id === 'string' && typeof it.from === 'string' && CODE_RE.test(String(it.code)) && typeof it.ts === 'number'; }
+function prune(){ var now = Date.now(); S.items = S.items.filter(function(i){ return now - i.ts < EXPIRE; }); }
+
+// ---------- подключение «почтового ящика» ----------
+function schedule(ms){ clearTimeout(S.timer); S.timer = setTimeout(function(){ S.timer = null; start(); }, ms); }
+function teardown(){
+  var p = S.peer; S.peer = null; S.ready = false;
+  if (p){ try { p.destroy(); } catch(e){} }
+}
+function start(){
+  var nick = me();
+  if (!nick){ stop(); return; }
+  if (S.peer && S.nick === nick) return;
+  if (S.peer) teardown();
+  if (typeof Peer === 'undefined'){ schedule(2000); return; }
+  S.nick = nick; load(); render();
+  var opts = (window.Net && Net.peerOptions) ? Net.peerOptions() : { debug: 0 };
+  var peer;
+  try { peer = new Peer(inboxId(nick), opts); } catch(e){ schedule(8000); return; }
+  S.peer = peer;
+  peer.on('open', function(){ if (S.peer !== peer) return; S.ready = true; S.tries = 0; });
+  peer.on('connection', onIncoming);
+  peer.on('disconnected', function(){
+    if (S.peer !== peer || peer.destroyed) return;
+    S.ready = false;
+    setTimeout(function(){ try { if (S.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); } catch(e){} }, 3000);
+  });
+  peer.on('error', function(err){
+    if (S.peer !== peer) return;
+    var t = err && err.type;
+    if (t === 'peer-unavailable'){ failPending(err); return; }
+    if (t === 'unavailable-id'){ teardown(); schedule(20000); return; }   // тот же ник открыт в другой вкладке
+    var sig = (window.Net && Net._isSig) ? Net._isSig(t) : (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed');
+    if (sig && S.ready){ return; }
+    if (sig || t === 'browser-incompatible' || t === 'ssl-unavailable'){ teardown(); schedule(Math.min(60000, 5000 * (++S.tries))); }
+  });
+}
+function stop(){
+  clearTimeout(S.timer); S.timer = null;
+  teardown(); S.nick = null; S.items = []; S.pend = {}; S.tries = 0;
+  render(); close();
+}
+
+// ---------- получение приглашения ----------
+function onIncoming(conn){
+  var got = 0;
+  conn.on('data', function(d){
+    if (++got > 5){ try { conn.close(); } catch(e){} return; }
+    if (d && typeof d === 'object' && d.type === 'inv:invite') receive(d, conn);
+  });
+  setTimeout(function(){ try { conn.close(); } catch(e){} }, 15000);
+}
+function receive(d, conn){
+  if (!me()) return;
+  var from = cleanNick(d.from), code = String(d.code || '').toUpperCase();
+  if (!from || !CODE_RE.test(code)) return;
+  if (from.toLowerCase() === String(S.nick).toLowerCase()) return;
+  prune();
+  var id = from.toLowerCase() + '|' + code, fresh = false;
+  var ex = S.items.filter(function(i){ return i.id === id; })[0];
+  if (ex) ex.ts = Date.now();
+  else { if (S.items.length >= MAX_ITEMS) S.items.shift(); S.items.push({ id: id, from: from, code: code, ts: Date.now() }); fresh = true; }
+  save(); render();
+  if (fresh){
+    ring();
+    try { toast('🔔 ' + from + ' приглашает вас в игру'); } catch(e){}
+  }
+  try { conn.send({ type: 'inv:ack', code: code }); } catch(e){}
+  setTimeout(function(){ try { conn.close(); } catch(e){} }, 1500);
+}
+
+// ---------- отправка приглашения ----------
+function setStatus(msg, bad){
+  var el = $('invSendStatus'); if (!el) return;
+  el.textContent = msg || ''; el.className = 'lobby-status' + (bad ? ' error' : '');
+}
+function failPending(err){
+  var m = String((err && err.message) || ''), hit = false;
+  Object.keys(S.pend).forEach(function(k){ if (m.indexOf(k) !== -1){ hit = true; S.pend[k](); } });
+  if (!hit) Object.keys(S.pend).forEach(function(k){ S.pend[k](); });
+}
+function send(target){
+  target = cleanNick(target);
+  if (!me()){ setStatus('Гостям приглашения недоступны', true); return; }
+  if (!target){ setStatus('Введите ник игрока', true); return; }
+  if (target.toLowerCase() === String(Auth.current).toLowerCase()){ setStatus('Нельзя пригласить себя', true); return; }
+  if (!window.Net || !Net.isHost || !Net.roomCode){ setStatus('Сначала создайте комнату', true); return; }
+  if (!S.peer || !S.ready){ setStatus('Сервис приглашений ещё подключается — попробуйте через пару секунд', true); start(); return; }
+  var tid = inboxId(target);
+  if (S.pend[tid]){ setStatus('Приглашение уже отправляется…'); return; }
+  var done = false, conn = null, code = Net.roomCode;
+  var timeout = setTimeout(function(){ finish(false, 'Игрок «' + target + '» не в сети или не ответил'); }, 10000);
+  function finish(ok, msg){
+    if (done) return; done = true; clearTimeout(timeout); delete S.pend[tid];
+    try { if (conn) conn.close(); } catch(e){}
+    setStatus(msg, !ok);
+  }
+  S.pend[tid] = function(){ finish(false, 'Игрок «' + target + '» сейчас не в сети. Он должен быть в игре, чтобы получить приглашение'); };
+  setStatus('Отправляем приглашение…');
+  try { conn = S.peer.connect(tid, { reliable: true }); } catch(e){ finish(false, 'Не удалось отправить приглашение'); return; }
+  conn.on('open', function(){ try { conn.send({ type: 'inv:invite', from: Auth.current, code: code, ts: Date.now() }); } catch(e){ finish(false, 'Не удалось отправить приглашение'); } });
+  conn.on('data', function(d){ if (d && d.type === 'inv:ack') finish(true, 'Приглашение отправлено игроку «' + target + '» ✓'); });
+  conn.on('error', function(){ finish(false, 'Не удалось связаться с игроком «' + target + '»'); });
+}
+function sendFromInput(){ var i = $('invNickInput'); if (!i) return; send(i.value); }
+
+// ---------- интерфейс колокольчика ----------
+function ago(ts){
+  var m = Math.floor((Date.now() - ts) / 60000);
+  return m < 1 ? 'только что' : m + ' мин назад';
+}
+function render(){
+  prune();
+  var n = S.items.length, guest = !me();
+  Array.prototype.forEach.call(document.querySelectorAll('.inv-bell'), function(b){
+    b.style.display = guest ? 'none' : '';
+    var bd = b.querySelector('.inv-badge');
+    if (bd){ bd.textContent = n > 9 ? '9+' : String(n); bd.style.display = n ? '' : 'none'; }
+  });
+  var pn = $('invPanel'); if (!pn) return;
+  var list = S.items.slice().sort(function(a, b){ return b.ts - a.ts; }).map(function(it){
+    return '<div class="inv-item"><div class="inv-t"><b>' + esc(it.from) + '</b> приглашает вас в игру</div>' +
+      '<div class="inv-m">Комната ' + esc(it.code) + ' · ' + ago(it.ts) + '</div>' +
+      '<div class="inv-b"><button class="primary" type="button" data-a="acc" data-id="' + esc(it.id) + '">Принять</button>' +
+      '<button type="button" data-a="dec" data-id="' + esc(it.id) + '">Отклонить</button></div></div>';
+  }).join('');
+  pn.innerHTML = '<div class="inv-ph"><span>🔔 Приглашения</span><button type="button" data-a="close">✕</button></div>' +
+    (list || '<div class="inv-empty">Приглашений пока нет</div>');
+}
+function ring(){
+  Array.prototype.forEach.call(document.querySelectorAll('.inv-bell'), function(b){
+    b.classList.remove('ring'); void b.offsetWidth; b.classList.add('ring');
+  });
+}
+function toggle(){ var pn = $('invPanel'); if (!pn) return; if (pn.classList.contains('open')) close(); else { render(); pn.classList.add('open'); } }
+function close(){ var pn = $('invPanel'); if (pn) pn.classList.remove('open'); }
+
+function remove(id){ S.items = S.items.filter(function(i){ return i.id !== id; }); save(); render(); }
+function accept(id){
+  var it = S.items.filter(function(i){ return i.id === id; })[0];
+  if (!it) return;
+  var gm = $('game');
+  if (gm && gm.classList.contains('active')){ toast('Сначала выйдите из текущей игры'); return; }
+  if (window.Net && (Net.peer || Net._timer)){ toast('Вы уже в комнате — сначала покиньте её'); return; }
+  remove(id); close();
+  var lobby = $('lobbyScreen');
+  if (!lobby.classList.contains('active')) goToLobby();
+  if (!lobby.classList.contains('active')) return;   // например, гостю лобби недоступно
+  selectLobbyTab('join');
+  var inp = $('joinCodeInput'); if (inp) inp.value = it.code;
+  Net.joinRoom();
+}
+
+document.addEventListener('click', function(e){
+  var t = e.target;
+  var btn = t && t.closest ? t.closest('#invPanel [data-a]') : null;
+  if (btn){
+    var a = btn.getAttribute('data-a'), id = btn.getAttribute('data-id');
+    if (a === 'close') close(); else if (a === 'acc') accept(id); else if (a === 'dec') remove(id);
+    return;
+  }
+  var pn = $('invPanel');
+  if (pn && pn.classList.contains('open') && !(t.closest && (t.closest('#invPanel') || t.closest('.inv-bell')))) close();
+});
+document.addEventListener('focusin', function(e){
+  if (!e.target || e.target.id !== 'invNickInput') return;
+  var dl = $('invFriendsList'); if (!dl) return;
+  dl.innerHTML = ((window.Auth && Auth.friends) || []).map(function(f){ return '<option value="' + esc(f) + '"></option>'; }).join('');
+});
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Enter' && e.target && e.target.id === 'invNickInput'){ e.preventDefault(); sendFromInput(); }
+  if (e.key === 'Escape') close();
+});
+
+// вход/выход из аккаунта + страховочная проверка
+try {
+  if (window.Auth){
+    var oe = Auth.enterApp; Auth.enterApp = function(){ var r = oe.apply(this, arguments); try { start(); } catch(e){} return r; };
+    var ol = Auth.logout;   Auth.logout   = function(){ try { stop(); } catch(e){} return ol.apply(this, arguments); };
+  }
+} catch(e){}
+setInterval(function(){
+  var n = me();
+  if (n && (!S.peer || S.nick !== n) && !S.timer) start();
+  else if (!n && (S.peer || S.nick)) stop();
+  else render();
+}, 5000);
+window.addEventListener('beforeunload', function(){ try { teardown(); } catch(e){} });
+setTimeout(function(){ try { render(); start(); } catch(e){} }, 800);
+
+window.INV = { toggle: toggle, close: close, send: send, sendFromInput: sendFromInput, start: start, stop: stop, accept: accept, remove: remove };
+})();
+</script>
 <script>if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 <script src="army.js"></script>
 <script src="newsimg.js"></script>
