@@ -99,7 +99,7 @@ function bad(e){console.error('[3D]',e);if(bd_)bd_.textContent='3D ошибка:
 function frame(ts){raf=requestAnimationFrame(frame);try{draw(ts);}catch(e){bad(e);}}
 function draw(ts){var dt=Math.min(.1,(ts-t0)/1000||0);t0=ts;if(!M||!window.G||!G.player)return;
  var ct=M.getContainer(),w=ct.clientWidth,h=ct.clientHeight;if(w!==cw||h!==ch){cw=w;ch=h;rd.setSize(w,h);cam.left=-w/2;cam.right=w/2;cam.top=h/2;cam.bottom=-h/2;var Yc=-h/(2*COS);cam.position.set(w/2,Yc-D*SIN,D*COS);cam.lookAt(w/2,Yc,0);cam.updateProjectionMatrix();}
- var z=M.getZoom(),k=1.1*Math.pow(2,Math.min(z,7)-4),e=era(),bd=M.getBounds().pad(.25),tt=ts/1000,i;
+ var z=M.getZoom(),k=1.1*Math.pow(2,Math.min(z,10)-4),e=era(),bd=M.getBounds().pad(.25),tt=ts/1000,i;
  /* города и машины */
  for(i=0;i<cities.length;i++){var c=cities[i],on=z>=3&&(z>=4||c.cap)&&bd.contains([c.lat,c.lng]),g=C[c.n];
   if(!on){if(g)g.visible=false;continue;}

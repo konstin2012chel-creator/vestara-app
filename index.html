@@ -8688,7 +8688,7 @@ function paxReliefAttach(m){
   if (!m.getPane('relief')){
     var pn = m.createPane('relief'); pn.style.zIndex = 210; pn.style.pointerEvents = 'none'; pn.classList.add('pax-relief-pane');
   }
-  m._paxRelief = L.tileLayer(PAX_RELIEF_URL, { pane:'relief', maxNativeZoom:8, maxZoom:8, noWrap:true,
+  m._paxRelief = L.tileLayer(PAX_RELIEF_URL, { pane:'relief', maxNativeZoom:8, maxZoom:12, noWrap:true,
     bounds:[[-85,-180],[85,180]], keepBuffer:3, updateWhenIdle:false });
   if (PAX_RELIEF) m._paxRelief.addTo(m);
   var Credit = L.Control.extend({ options:{ position:'bottomright' }, onAdd:function(){
@@ -8954,7 +8954,7 @@ function initMap(geojson){
 
   updateCitiesOnZoom._last = null;
   occupyLayer = null;
-  map = L.map('map', { center:[25,15], zoom:2, minZoom:1.5, maxZoom:8,
+  map = L.map('map', { center:[25,15], zoom:2, minZoom:1.5, maxZoom:12,
     zoomControl:true, attributionControl:false,
     markerZoomAnimation:false, wheelDebounceTime:25, wheelPxPerZoomLevel:100 });
   try { paxPerf(map); } catch(e){}
