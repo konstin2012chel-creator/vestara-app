@@ -8954,7 +8954,7 @@ function initMap(geojson){
 
   updateCitiesOnZoom._last = null;
   occupyLayer = null;
-  map = L.map('map', { center:[25,15], zoom:2, minZoom:1.5, maxZoom:6,
+  map = L.map('map', { center:[25,15], zoom:2, minZoom:1.5, maxZoom:8,
     zoomControl:true, attributionControl:false,
     markerZoomAnimation:false, wheelDebounceTime:25, wheelPxPerZoomLevel:100 });
   try { paxPerf(map); } catch(e){}
