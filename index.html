@@ -8439,7 +8439,7 @@ function applyResponseDataCore(res){
     interpreted:res.interpreted_action || '',
     narrative: res.narrative || '',
     image: imgUrl,
-    events: events, changes: res.changes || {},
+    events: events, changes: (function(c){var o={};if(c&&typeof c==='object'){for(var k in c){if(!Object.prototype.hasOwnProperty.call(c,k)||!Object.prototype.hasOwnProperty.call(G.stats,k))continue;var d=Number(c[k]);if(isFinite(d))o[k]=d;}}return o;})(res.changes),
     mapMarkers: addedMarkers
   });
   if (G.log.length > 200) G.log.shift();
@@ -8538,8 +8538,8 @@ function renderLog(entry){
     if (entry.changes){
       var parts = [];
       for (var k in entry.changes) if (entry.changes.hasOwnProperty(k)){
-        var v = entry.changes[k];
-        if (v !== 0) parts.push('<span class="change ' + (v>0?'pos':'neg') + '">' + k + ': ' + (v>0?'+':'') + v + '</span>');
+        var v = Number(entry.changes[k]);
+        if (isFinite(v) && v !== 0) parts.push('<span class="change ' + (v>0?'pos':'neg') + '">' + escapeHtml(k) + ': ' + (v>0?'+':'') + v + '</span>');
       }
       if (parts.length) ch = '<div class="changes">' + parts.join('') + '</div>';
     }
@@ -8558,8 +8558,8 @@ function renderLog(entry){
   if (entry.type === 'crisis'){
     var eff = [];
     for (var ek in (entry.effects || {})){
-      var ev2 = entry.effects[ek]; if (!ev2) continue;
-      eff.push('<span class="change ' + (ev2 > 0 ? 'pos' : 'neg') + '">' + ek + ': ' + (ev2 > 0 ? '+' : '') + ev2 + '</span>');
+      var ev2 = Number(entry.effects[ek]); if (!ev2 || !isFinite(ev2)) continue;
+      eff.push('<span class="change ' + (ev2 > 0 ? 'pos' : 'neg') + '">' + escapeHtml(ek) + ': ' + (ev2 > 0 ? '+' : '') + ev2 + '</span>');
     }
     return '<div class="log-entry crisis"><div class="meta">' + escapeHtml(String(entry.date)) + ' · Кризис' + (entry.level != null ? ' · недовольство ' + entry.level + '/100' : '') + '</div>' +
       '<div class="c-title">' + escapeHtml(entry.icon || '🚨') + ' ' + escapeHtml(entry.title || '') + '</div>' +
