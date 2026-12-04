@@ -5654,7 +5654,7 @@ function showBreakingNews(newsText, imageUrl, dateStr, eventHeadline) {
     html = `
       <div class="tb-header">
         <div class="tb-logo">VESTARA NEWS</div>
-        <div class="tb-apps"><span>${dateStr}</span><span>LIVE</span></div>
+        <div class="tb-apps"><span>${escapeHtml(dateStr)}</span><span>LIVE</span></div>
       </div>
       <div class="tb-headline">${escapeHtml(headline)}</div>
       ${safeImgUrl(imageUrl) ? `<img src="${safeImgUrl(imageUrl)}" class="tb-img" data-txt="${escapeHtml(headline + ' ' + String(newsText).slice(0, 300))}" onerror="paxImgFallback(this)">` : ''}
@@ -10057,7 +10057,7 @@ function renderEconomy(){
  Object.keys(res).map(function(k){var names={food:'Продовольствие',oil:'Нефть',steel:'Сталь',coal:'Уголь'};return '<div class="econ-row"><span>'+names[k]+'</span><b>'+Math.round(res[k])+'/100</b></div>';}).join('')+
  '<div class="crisis-legend">Нехватка продовольствия, низкая занятость, инфляция и долговая нагрузка автоматически ухудшают стабильность и повышают риск протестов.</div>'+
  '<h4 style="margin:12px 0 5px;color:var(--dim)">УПРАВЛЕНИЕ</h4><div class="diplo-form"><label>Взять государственный заём</label><input id="econLoan" type="number" min="100" max="100000" step="100" value="1000"><button id="econBorrow" class="primary">Получить заём</button><label>Торговый контракт: доход за ход</label><input id="econTrade" type="number" min="-5000" max="5000" step="50" value="250"><button id="econTradeSet">Изменить торговый баланс</button></div>'+
- '<h4 style="margin:12px 0 5px;color:var(--dim)">ПОСЛЕДНИЕ ХОДЫ</h4>'+e.history.slice(0,5).map(function(h){return '<div class="econ-row"><span>'+h.date+'</span><b class="'+(h.balance>=0?'econ-pos':'econ-neg')+'">'+(h.balance>=0?'+':'')+money(h.balance)+'</b></div>';}).join('');
+ '<h4 style="margin:12px 0 5px;color:var(--dim)">ПОСЛЕДНИЕ ХОДЫ</h4>'+e.history.slice(0,5).map(function(h){return '<div class="econ-row"><span>'+escapeHtml(String(h.date))+'</span><b class="'+(h.balance>=0?'econ-pos':'econ-neg')+'">'+(h.balance>=0?'+':'')+money(h.balance)+'</b></div>';}).join('');
  var loan=document.getElementById('econBorrow'),trade=document.getElementById('econTrade');
  document.getElementById('econBorrow').onclick=function(){var n=Math.max(100,Math.min(100000,Number(loan.value)||0));G.stats.treasury+=n;e.debt+=n;render();persistPax();toast('Заём добавлен в казну и долг');};
  document.getElementById('econTradeSet').onclick=function(){e.trade=Math.max(-5000,Math.min(5000,Number(trade.value)||0));renderEconomy();persistPax();toast('Торговый баланс обновлён');};
@@ -10082,7 +10082,7 @@ function installPanels(){
 function renderPlayerDiplomacy(){
  var el=document.getElementById('tab-playerdiplo');if(!el)return;
  var players=(MP&&MP.lobbyPlayers)||{},me=Net&&Net.peer?Net.peer.id:'';
- var opts=Object.keys(players).filter(function(id){return id!==me;}).map(function(id){return '<option value="'+id+'">'+esc(players[id].nickname||id)+' — '+esc(players[id].country||'без страны')+'</option>';}).join('');
+ var opts=Object.keys(players).filter(function(id){return id!==me;}).map(function(id){return '<option value="'+esc(id)+'">'+esc(players[id].nickname||id)+' — '+esc(players[id].country||'без страны')+'</option>';}).join('');
  el.innerHTML='<h3 style="color:var(--accent);margin-bottom:10px">Дипломатия между игроками</h3><p class="crisis-legend">Соглашения передаются через хоста. Передача казны с отдельными балансами работает в режиме «каждый за свою страну».</p><div class="diplo-form"><label>Получатель</label><select id="diploTarget">'+opts+'</select><label>Предложение</label><select id="diploKind"><option value="alliance">Военный союз</option><option value="trade">Торговый договор</option><option value="transfer">Передача казны</option><option value="ultimatum">Ультиматум</option></select><label>Сумма (для передачи казны / торговли)</label><input id="diploAmount" type="number" min="0" max="100000" value="500"><label>Условия</label><input id="diploText" maxlength="180" placeholder="Условия предложения"><button class="primary" id="diploSend">Отправить предложение</button></div><div id="diploInbox"></div>';
  document.getElementById('diploSend').onclick=function(){var target=document.getElementById('diploTarget').value;if(!target){toast('В комнате нет другого игрока');return;}Net.send({type:'diplo:request',to:target,kind:document.getElementById('diploKind').value,amount:Number(document.getElementById('diploAmount').value)||0,terms:document.getElementById('diploText').value.slice(0,180),from:Net.peer&&Net.peer.id});toast('Предложение отправлено');};
 }
@@ -10169,17 +10169,20 @@ if(window.MP){
   if(data&&data.type==='turn:complete'){if(window.__paxClockReset)window.__paxClockReset();}
   if(data&&data.type==='diplo:request'){
    if(Net.isHost){
-    var to=String(data.to||'');if(!MP.lobbyPlayers[to]||!MP.lobbyPlayers[conn.peer])return;
+    var to=String(data.to||'');if(!MP.lobbyPlayers[to]||!MP.lobbyPlayers[conn.peer]||to===conn.peer)return;
+    var kind=String(data.kind||'trade');if(['alliance','trade','transfer','ultimatum'].indexOf(kind)<0)return;
+    var nowT=Date.now();Object.keys(MP._diploPending).forEach(function(k){if(nowT-(MP._diploPending[k].t||0)>600000)delete MP._diploPending[k];});
+    if(Object.keys(MP._diploPending).length>=50){Net.sendTo(conn.peer,{type:'diplo:result',ok:false,text:'Слишком много неотвеченных предложений'});return;}
     var id='dp_'+Date.now()+'_'+Math.random().toString(36).slice(2);
-    var req={requestId:id,from:conn.peer,to:to,kind:String(data.kind||'trade'),amount:Math.max(0,Math.min(100000,Number(data.amount)||0)),terms:String(data.terms||'').slice(0,180)};
+    var req={requestId:id,t:nowT,from:conn.peer,to:to,kind:kind,amount:Math.max(0,Math.min(100000,Number(data.amount)||0)),terms:String(data.terms||'').slice(0,180)};
     MP._diploPending[id]=req;
     Net.sendTo(to,{type:'diplo:incoming',requestId:id,kind:req.kind,amount:req.amount,terms:req.terms,nickname:MP.lobbyPlayers[conn.peer].nickname});
     Net.sendTo(conn.peer,{type:'diplo:result',ok:true,text:'Предложение доставлено'});
    }return;
   }
   if(data&&data.type==='diplo:respond'){if(Net.isHost)applyDiploResponse(data,conn);return;}
-  if(data&&data.type==='diplo:incoming'){receiveDiplo(data);return;}
-  if(data&&data.type==='diplo:result'){toast(data.text||'Ответ по дипломатии');return;}
+  if(data&&data.type==='diplo:incoming'){if(!Net.isHost)receiveDiplo(data);return;}
+  if(data&&data.type==='diplo:result'){if(!Net.isHost)toast(String(data.text||'Ответ по дипломатии').slice(0,200));return;}
   if(oldNet)oldNet.call(this,data,conn);
  };
 }
@@ -13561,11 +13564,11 @@ function tRes(g){var x=g.x,p=prod(g,G.stats),c=cons(g.mil,g);
  '<div class="gv-c" style="font-size:12px;color:var(--dim)">Нет еды → стабильность и недовольство. Нет металла → падает промышленность. Нет топлива → падает снабжение армии. Закрывайте дефицит торговлей.</div>'}
 function tTrd(g){var x=g.x,ks=Object.keys(G.relations||{}).sort(function(a,b){return G.relations[b]-G.relations[a]});
  return'<div class="gv-c" style="font-size:12px;color:var(--dim)">Уровень 1–3: +5 ресурса за уровень, доход 18 и расходы 10 за уровень, отношения +1/ход. «−1» — эмбарго: отношения −3/ход.</div>'+ks.map(function(n){var l=x.tr[n]||0,sp=RES.filter(function(r){return r[0]===spec(n)})[0][1];
-  return'<div class="gv-r"><span>'+n+' <small style="color:var(--dim)">'+G.relations[n]+' · '+sp+'</small></span><span><button data-tr="'+n+'" data-d="-1" style="padding:5px 9px">−</button> <b>'+l+'</b> <button data-tr="'+n+'" data-d="1" style="padding:5px 9px">＋</button></span></div>'}).join('')}
+  return'<div class="gv-r"><span>'+escapeHtml(n)+' <small style="color:var(--dim)">'+G.relations[n]+' · '+sp+'</small></span><span><button data-tr="'+escapeHtml(n)+'" data-d="-1" style="padding:5px 9px">−</button> <b>'+l+'</b> <button data-tr="'+escapeHtml(n)+'" data-d="1" style="padding:5px 9px">＋</button></span></div>'}).join('')}
 function tCmd(g){var x=g.x,t=g.mil.u.inf+g.mil.u.art*.3+g.mil.u.arm*.4,per=Math.ceil(t/10/3),fr=Object.keys(G.relations||{});
- return x.ar.map(function(a,i){return'<div class="gv-c"><div class="gv-r" style="border:none"><b>'+a.n+'</b><span style="color:var(--dim);font-size:12px">'+per+' див. · ≈'+r0(t/3)+' тыс.</span></div>'+
-  '<div class="gv-r"><span>Фронт</span><select data-af="'+i+'"><option value="">— резерв —</option>'+fr.map(function(f){return'<option'+(a.f===f?' selected':'')+'>'+f+'</option>'}).join('')+'</select></div>'+
-  '<div class="gv-r"><span>Командующий</span><select data-ac="'+i+'"><option value="-1">— не назначен —</option>'+x.cm.map(function(c,j){return'<option value="'+j+'"'+(a.c===j?' selected':'')+'>'+c.n+' ('+c.sk+')</option>'}).join('')+'</select></div></div>'}).join('')+
+ return x.ar.map(function(a,i){return'<div class="gv-c"><div class="gv-r" style="border:none"><b>'+escapeHtml(a.n)+'</b><span style="color:var(--dim);font-size:12px">'+per+' див. · ≈'+r0(t/3)+' тыс.</span></div>'+
+  '<div class="gv-r"><span>Фронт</span><select data-af="'+i+'"><option value="">— резерв —</option>'+fr.map(function(f){return'<option'+(a.f===f?' selected':'')+'>'+escapeHtml(f)+'</option>'}).join('')+'</select></div>'+
+  '<div class="gv-r"><span>Командующий</span><select data-ac="'+i+'"><option value="-1">— не назначен —</option>'+x.cm.map(function(c,j){return'<option value="'+j+'"'+(a.c===j?' selected':'')+'>'+escapeHtml(c.n)+' ('+escapeHtml(c.sk)+')</option>'}).join('')+'</select></div></div>'}).join('')+
  '<div class="gv-c" style="font-size:12px;color:var(--dim)">Командование = 40 + ½ среднего навыка командующих. Армия на фронте давит на страну: отношения −2/ход.</div>'}
 function draw(){if(!$('gxModal')||$('gxModal').classList.contains('hidden'))return;var g=ensure();
  $('gxBody').innerHTML=g?(tab==='res'?tRes(g):tab==='trd'?tTrd(g):tCmd(g)):'<div class="gv-c">Начните игру</div>';
@@ -13621,7 +13624,7 @@ function advice(p){var g=G.gov,m=g.mil,x=g.x,s=G.stats,rel=G.relations[p.target]
 function draw(){var el=$('wpBody');if(!el||$('wpModal').classList.contains('hidden'))return;var P=plans();if(!P){el.innerHTML='<div class="gv-c">Начните игру</div>';return}
  var ar=G.gov.x.ar,rel=Object.keys(G.relations||{});
  el.innerHTML='<div class="gv-c" style="font-size:12px;color:var(--dim)">⚔️ Военный министр готовит планы. Наступление: обведите линией территорию, которую нужно захватить — армии пойдут вдоль контура. Оборона — синяя зона. Армии наступательного плана автоматически выдвигаются к границе цели.</div>'+
- (P.length?P.map(function(p,i){return'<div class="gv-c"><div class="gv-r" style="border:none"><b>'+(p.type==='off'?(p.kind==='counter'?'🔄 Контрнаступление':'🗡 Наступление'):'🛡 Оборона')+' · '+p.target+'</b><button class="danger" data-wd="'+i+'" style="padding:4px 9px">✕</button></div><div style="font-size:12px;color:var(--dim)">'+(p.note?p.note+'<br>':'')+(p.geoText?'🗺 '+p.geoText+'<br>':'')+'Армии: '+(p.arm.map(function(a){return ar[a].n}).join(', ')||'не назначены')+(window.VESTARA_ARMY&&VESTARA_ARMY.planStatus?VESTARA_ARMY.planStatus(p):'')+'</div><div style="font-size:12px;margin-top:6px">🎩 Министр: '+advice(p)+'</div></div>'}).join(''):'<div class="gv-c">Планов пока нет</div>')+
+ (P.length?P.map(function(p,i){return'<div class="gv-c"><div class="gv-r" style="border:none"><b>'+(p.type==='off'?(p.kind==='counter'?'🔄 Контрнаступление':'🗡 Наступление'):'🛡 Оборона')+' · '+escapeHtml(p.target)+'</b><button class="danger" data-wd="'+i+'" style="padding:4px 9px">✕</button></div><div style="font-size:12px;color:var(--dim)">'+(p.note?escapeHtml(p.note)+'<br>':'')+(p.geoText?'🗺 '+escapeHtml(p.geoText)+'<br>':'')+'Армии: '+(p.arm.map(function(a){return escapeHtml(ar[a].n)}).join(', ')||'не назначены')+(window.VESTARA_ARMY&&VESTARA_ARMY.planStatus?VESTARA_ARMY.planStatus(p):'')+'</div><div style="font-size:12px;margin-top:6px">🎩 Министр: '+advice(p)+'</div></div>'}).join(''):'<div class="gv-c">Планов пока нет</div>')+
  '<div class="gv-c"><button class="primary" id="wpStrat" style="width:100%">🗺 Новый план на стратегической карте</button><div style="font-size:12px;color:var(--dim);margin-top:6px">Наступление, контрнаступление и оборона создаются только на стратегической карте: выберите тип, отметьте землю, назначьте армии и нажмите «Утвердить план».</div></div>'}
 function add(){if(!can())return;var P=plans(),t=$('wpG').value.trim();if(!t)return toast('Укажите цель');
  var wv=$('wpT').value,p={id:'pl'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),type:wv==='def'?'def':'off',kind:wv,target:t,note:$('wpN').value.trim(),arm:[].slice.call(document.querySelectorAll('.wpA:checked')).map(function(c){return+c.value}),turn:G.turn};if(pendingGeo&&pendingGeo.type===p.type){p.geo=pendingGeo;p.geoText=pendingGeo.text}pendingGeo=null;
@@ -13631,9 +13634,9 @@ function pick(){if(!window.map)return toast('Карта не готова');$('w
   $('wpModal').classList.remove('hidden');draw();if(hit){$('wpG').value=hit;toast('Цель: '+hit)}else toast('Здесь нет страны')})}
 function drawMap(){if(!window.map||!G||!G.gov||!G.gov.plans)return;if(layer)map.removeLayer(layer);layer=L.layerGroup().addTo(map);if(window.PAXFX)PAXFX.l={};var from=getCountryCenter(G.player);
  G.gov.plans.forEach(function(p){if(p.geo){try{drawGeo(p)}catch(e){}return}var to=getCountryCenter(p.target);if(!to)return;
-  if(p.type==='off'&&from){L.polyline([from,to],{color:'#e05252',weight:3,dashArray:'8 6'}).addTo(layer).bindTooltip('🗡 '+(p.note||'Наступление на '+p.target));
+  if(p.type==='off'&&from){L.polyline([from,to],{color:'#e05252',weight:3,dashArray:'8 6'}).addTo(layer).bindTooltip('🗡 '+escapeHtml(p.note||'Наступление на '+p.target));
    var a=Math.atan2(to[0]-from[0],to[1]-from[1])*180/Math.PI;L.marker(to,{icon:L.divIcon({className:'',html:'<div class="wp-arrow" style="transform:rotate('+(-a)+'deg)">➤</div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(layer)}
-  else if(p.type==='def'){(window.PAXFX?PAXFX(L.circle(to,{radius:380000,color:'#5a9bd4',weight:2,dashArray:'6 5',fillOpacity:.12}),'z'):L.circle(to,{radius:380000,color:'#5a9bd4',weight:2,dashArray:'6 5',fillOpacity:.12})).addTo(layer).bindTooltip('🛡 '+(p.note||'Оборона: '+p.target));
+  else if(p.type==='def'){(window.PAXFX?PAXFX(L.circle(to,{radius:380000,color:'#5a9bd4',weight:2,dashArray:'6 5',fillOpacity:.12}),'z'):L.circle(to,{radius:380000,color:'#5a9bd4',weight:2,dashArray:'6 5',fillOpacity:.12})).addTo(layer).bindTooltip('🛡 '+escapeHtml(p.note||'Оборона: '+p.target));
    L.marker(to,{icon:L.divIcon({className:'',html:'<div class="wp-shield">🛡</div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(layer)}})}
 document.addEventListener('click',function(e){var t=e.target.closest('button');if(!t||$('wpModal').classList.contains('hidden'))return;
  if(t.id==='wpAdd')add();else if(t.id==='wpPick')pick();else if(t.id==='wpStrat')openStrat();else if(t.dataset.wd!==undefined&&can()){plans().splice(+t.dataset.wd,1);save()}});
@@ -13854,11 +13857,11 @@ function openStrat(){ST.cb=null;if(!window.geoLayer||!geoLayer.eachLayer)return 
  setTimeout(function(){if(c)stFocus(c[0],c[1],110);else stFocus(25,10,360);stOv()},30)}
 function geoInfo(){return pendingGeo?'🗺 Нанесено: '+pendingGeo.text:'Можно точно отметить на стратегической карте, где наступать и где обороняться.'}
 function drawGeo(p){var g=p.geo;
- if(g.type==='off'){(g.axes||[]).forEach(function(a){if(a.closed&&a.path&&a.path.length>2){L.polygon(a.path,{color:'#ffd84a',weight:3,fillColor:'#e05252',fillOpacity:.2}).addTo(layer).bindTooltip('🗡 '+(p.note||'Захват территории')+(PAX_PATH.capText(a)?': '+PAX_PATH.capText(a):''));L.circleMarker(a.path[0],{radius:4,color:'#ffd84a',fillOpacity:.9}).addTo(layer);return}L.polyline(PAX_PATH.pts(a),{color:'#e05252',weight:3,dashArray:'8 6'}).addTo(layer).bindTooltip('🗡 '+(p.note||'Наступление на '+p.target));
+ if(g.type==='off'){(g.axes||[]).forEach(function(a){if(a.closed&&a.path&&a.path.length>2){L.polygon(a.path,{color:'#ffd84a',weight:3,fillColor:'#e05252',fillOpacity:.2}).addTo(layer).bindTooltip('🗡 '+escapeHtml(p.note||'Захват территории')+(PAX_PATH.capText(a)?': '+escapeHtml(PAX_PATH.capText(a)):''));L.circleMarker(a.path[0],{radius:4,color:'#ffd84a',fillOpacity:.9}).addTo(layer);return}L.polyline(PAX_PATH.pts(a),{color:'#e05252',weight:3,dashArray:'8 6'}).addTo(layer).bindTooltip('🗡 '+escapeHtml(p.note||'Наступление на '+p.target));
   var pq=PAX_PATH.tail(PAX_PATH.pts(a)),ang=Math.atan2(a.to[0]-pq[0],a.to[1]-pq[1])*180/Math.PI;
   L.marker(a.to,{icon:L.divIcon({className:'',html:'<div class="wp-arrow" style="transform:rotate('+(-ang)+'deg)">➤</div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(layer);
   L.circleMarker(a.from,{radius:4,color:'#e05252',fillOpacity:.9}).addTo(layer)})}
- else{(g.lines||[]).forEach(function(ln){var tip='🛡 '+(p.note||'Оборона: '+p.target);
+ else{(g.lines||[]).forEach(function(ln){var tip='🛡 '+escapeHtml(p.note||'Оборона: '+p.target);
   if(ln.pts.length===1)(window.PAXFX?PAXFX(L.circle(ln.pts[0],{radius:(ln.r||250)*1000,color:'#5a9bd4',weight:2,dashArray:'6 5',fillOpacity:.14}),'z'):L.circle(ln.pts[0],{radius:(ln.r||250)*1000,color:'#5a9bd4',weight:2,dashArray:'6 5',fillOpacity:.14})).addTo(layer).bindTooltip(tip);
   else{(window.PAXFX?PAXFX(L.polyline(ln.pts,{color:'#5a9bd4',weight:12,opacity:.18}),'w'):L.polyline(ln.pts,{color:'#5a9bd4',weight:12,opacity:.18})).addTo(layer);L.polyline(ln.pts,{color:'#7db8ee',weight:3,dashArray:'2 7',lineCap:'round'}).addTo(layer).bindTooltip(tip)}
   L.marker(ln.pts[0],{icon:L.divIcon({className:'',html:'<div class="wp-shield">🛡</div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(layer)})}}
@@ -13904,11 +13907,11 @@ function save(){try{render()}catch(e){}try{persistPax()}catch(e){}if(isMultiplay
 function draw(){var el=$('gnBody');if(!el||$('gnModal').classList.contains('hidden'))return;var g=ens();if(!g){el.innerHTML='<div class="gv-c">Начните игру</div>';return}
  var act=g.pl[tab],rel=Object.keys(G.relations||{});
  var h='<div class="gv-c"><h4>Активные ('+act.length+'/2) · казна '+G.stats.treasury+'</h4>'+(act.map(function(p,i){var d=CAT_P.filter(function(x){return x[1]===p.id})[0];
-  return'<div style="margin-bottom:8px"><div class="gv-r" style="border:none"><b>'+d[2]+(p.t?' → '+p.t:'')+'</b><span style="font-size:12px">'+(d[3]-p.left)+'/'+d[3]+' <button data-pc="'+i+'" style="padding:3px 8px">✕</button></span></div><div class="gv-bar"><i style="width:'+(d[3]-p.left)/d[3]*100+'%"></i></div>'+(p.stall?'<div class="neg" style="font-size:11px">⏸ Нет денег — финансирование приостановлено</div>':'')+'</div>'}).join('')||'<div style="color:var(--dim)">Нет активных планов</div>')+'</div>';
+  return'<div style="margin-bottom:8px"><div class="gv-r" style="border:none"><b>'+d[2]+(p.t?' → '+escapeHtml(p.t):'')+'</b><span style="font-size:12px">'+(d[3]-p.left)+'/'+d[3]+' <button data-pc="'+i+'" style="padding:3px 8px">✕</button></span></div><div class="gv-bar"><i style="width:'+(d[3]-p.left)/d[3]*100+'%"></i></div>'+(p.stall?'<div class="neg" style="font-size:11px">⏸ Нет денег — финансирование приостановлено</div>':'')+'</div>'}).join('')||'<div style="color:var(--dim)">Нет активных планов</div>')+'</div>';
  h+=CAT_P.filter(function(d){return d[0]===tab}).map(function(d){var run=act.some(function(p){return p.id===d[1]});
   return'<div class="gv-c"><div class="gv-r" style="border:none"><b>'+d[2]+'</b><button class="primary" data-ps="'+d[1]+'"'+(run||act.length>=2?' disabled':'')+'>'+(run?'идёт':d[4]+'/ход × '+d[3])+'</button></div><div style="font-size:12px;color:var(--dim)">'+d[5]+'</div></div>'}).join('');
- if(tab==='int'){h+='<div class="gv-c"><h4>Цель операций</h4><input id="gnT" list="gnL" placeholder="Страна" style="width:100%"><datalist id="gnL">'+rel.map(function(r){return'<option value="'+r+'">'}).join('')+'</datalist></div>';
-  var D=Object.keys(g.dos);if(D.length)h+='<div class="gv-c"><h4>Досье</h4>'+D.map(function(t){var d=g.dos[t];return'<div class="gv-r"><span>'+t+'</span><span style="font-size:12px">отн. '+d.rel+' · регионов '+d.reg+' · ход '+d.turn+'</span></div>'}).join('')+'</div>'}
+ if(tab==='int'){h+='<div class="gv-c"><h4>Цель операций</h4><input id="gnT" list="gnL" placeholder="Страна" style="width:100%"><datalist id="gnL">'+rel.map(function(r){return'<option value="'+escapeHtml(r)+'">'}).join('')+'</datalist></div>';
+  var D=Object.keys(g.dos);if(D.length)h+='<div class="gv-c"><h4>Досье</h4>'+D.map(function(t){var d=g.dos[t];return'<div class="gv-r"><span>'+escapeHtml(t)+'</span><span style="font-size:12px">отн. '+d.rel+' · регионов '+d.reg+' · ход '+d.turn+'</span></div>'}).join('')+'</div>'}
  el.innerHTML=h;document.querySelectorAll('#gnTabs button').forEach(function(b){b.classList.toggle('on',b.dataset.n===tab)})}
 document.addEventListener('click',function(e){var t=e.target.closest('button');if(!t)return;if(t.dataset.n){tab=t.dataset.n;draw();return}
  if($('gnModal').classList.contains('hidden'))return;var g=ens();if(!g)return;
@@ -14145,9 +14148,9 @@ function drawInflu(){var mode=window.PAX_MAPMODE,g=grp('inf'),box=map.getContain
  if(!G||(mode!=='alliances'&&mode!=='influence')){legend.style.display='none';return}
  var R=G.relations||{},cnt=[0,0,0,0,0],top=[[],[]],cap=ctr(G.player);
  Object.keys(R).forEach(function(n){var v=R[n];if(typeof v!=='number')return;cnt[cat(v)]++;if(v>=50)top[0].push([n,v]);if(v<=-50)top[1].push([n,v]);
-  if(mode==='influence'&&cap&&Math.abs(v)>=30){var c=ctr(n);if(ok(c)&&Math.abs(c[1]-cap[1])<150)L.polyline(curve(cap,c,.14),{color:v>0?'#52c07a':'#e05252',weight:1+Math.abs(v)/28,opacity:.55,dashArray:'2 8',lineCap:'round'}).addTo(g).bindTooltip(n+': '+(v>0?'+':'')+v)}});
+  if(mode==='influence'&&cap&&Math.abs(v)>=30){var c=ctr(n);if(ok(c)&&Math.abs(c[1]-cap[1])<150)L.polyline(curve(cap,c,.14),{color:v>0?'#52c07a':'#e05252',weight:1+Math.abs(v)/28,opacity:.55,dashArray:'2 8',lineCap:'round'}).addTo(g).bindTooltip(escapeHtml(n)+': '+(v>0?'+':'')+v)}});
  var nm=function(a,s){return a.sort(function(x,y){return s*(y[1]-x[1])}).slice(0,3).map(function(x){return x[0]}).join(', ')};
- legend.innerHTML='<b>'+(mode==='alliances'?'🤝 Союзы и враги':'🌐 Сфера влияния')+'</b>'+AC.map(function(a,i){return'<div><i style="background:'+a[1]+'"></i>'+a[0]+' <span style="margin-left:auto">'+cnt[i]+'</span></div>'}).join('')+'<div><i style="background:#d4af37"></i>Ваша страна</div><small>'+(top[0].length?'Ближайшие союзники: '+nm(top[0],1)+'.':'')+(top[1].length?' Главные враги: '+nm(top[1],-1)+'.':'')+(mode==='influence'?' Линии — сила связей с вашей столицей.':'')+' Красная рамка — цель вашего наступления.</small>';
+ legend.innerHTML='<b>'+(mode==='alliances'?'🤝 Союзы и враги':'🌐 Сфера влияния')+'</b>'+AC.map(function(a,i){return'<div><i style="background:'+a[1]+'"></i>'+a[0]+' <span style="margin-left:auto">'+cnt[i]+'</span></div>'}).join('')+'<div><i style="background:#d4af37"></i>Ваша страна</div><small>'+(top[0].length?'Ближайшие союзники: '+escapeHtml(nm(top[0],1))+'.':'')+(top[1].length?' Главные враги: '+escapeHtml(nm(top[1],-1))+'.':'')+(mode==='influence'?' Линии — сила связей с вашей столицей.':'')+' Красная рамка — цель вашего наступления.</small>';
  legend.style.display='block'}
 /* ---------- ссылки на стрелки и рубежи игрока ---------- */
 function refs(){var r=[],A=0,D=0,own=ctr(G.player);((G.gov&&G.gov.plans)||[]).forEach(function(p,i){

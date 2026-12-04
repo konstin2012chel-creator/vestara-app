@@ -212,7 +212,7 @@ function modal(){var m=$('vx-modal');if(m)return m;m=document.createElement('div
  m.addEventListener('click',function(e){if(e.target===m)m.classList.remove('on');});return m;}
 function status(){var c=cfg();if(!c.key)return'OpenAI: ключ не задан (портреты рисуются бесплатным способом)';if(!c.openai)return'OpenAI: выключен';
  if(sess.off)return'OpenAI: лимит или ошибка ключа, сейчас работает бесплатный способ (до перезагрузки страницы)';if(Date.now()<sess.until)return'OpenAI: короткая пауза из-за частых запросов';return'OpenAI: включён';}
-function srcLine(x){var m=metaGet()[keyOf(x)];return m&&m.page?'Фото: <a href="'+esc(m.page)+'" target="_blank" rel="noopener" style="color:#e8d9a8">'+esc(m.lbl||'Википедия')+' — '+esc(m.title||'')+'</a>. Лицензия фото указана на странице источника.':'Фото не найдено: показан значок-заглушка. Можно загрузить своё.';}
+function srcLine(x){var m=metaGet()[keyOf(x)];return m&&/^https:\/\//.test(String(m.page||''))?'Фото: <a href="'+esc(m.page)+'" target="_blank" rel="noopener" style="color:#e8d9a8">'+esc(m.lbl||'Википедия')+' — '+esc(m.title||'')+'</a>. Лицензия фото указана на странице источника.':'Фото не найдено: показан значок-заглушка. Можно загрузить своё.';}
 function openModal(x,showCfg){cur=x;var m=modal(),box=$('vx-box'),l=x.l,c=cfg();
  box.innerHTML='<img class="big" alt=""><h3>'+esc(l.name)+'</h3><div class="sub">'+esc(l.title)+' · '+esc(x.c)+'</div>'+
   '<div class="sub">'+esc(l.party||'')+(l.born?' · '+esc(l.born)+(l.auto?(l.diedAt?' — '+esc(l.diedAt):''):' — '+esc(l.diedAt||l.death||'?')):'')+'</div>'+(l.bio?'<p>'+esc(l.bio)+'</p>':'')+
