@@ -179,17 +179,21 @@
   
 }
  
-/* рельеф: подложка с горами/лесами/пустынями */ .pax-relief-pane {
-  filter:saturate(.95) brightness(.8) contrast(1.08)
+/* Приглушённая географическая подложка под историческими государственными границами. */
+.leaflet-container { background:radial-gradient(ellipse at 50% 42%,#18304a 0%,#0d1c30 62%,#07111e 100%) !important }
+.pax-base-map-pane .leaflet-tile {
+  filter:grayscale(.38) saturate(.62) brightness(.72) contrast(1.04)
 }
  .pax-relief-credit {
   font:10px var(--sans);
-  color:rgba(200,212,235,.75);
-  background:rgba(13,19,31,.6);
-  padding:2px 7px;
+  color:rgba(220,228,240,.9);
+  background:rgba(13,19,31,.82);
+  padding:3px 7px;
+  border:1px solid rgba(255,255,255,.12);
   border-radius:4px;
-  pointer-events:none
+  pointer-events:auto
 }
+ .pax-relief-credit a { color:inherit; text-decoration:underline; pointer-events:auto }
  
 /* копии аккаунтов */ .auth-backup {
   display:flex;
@@ -8680,21 +8684,28 @@ var PAX_MAPMODE = 'political';
 try { PAX_MAPMODE = localStorage.getItem('paxai_mapmode') || 'political'; } catch(e){}
 if (PAX_MAPMODE === 'outline') PAX_MAPMODE = 'political';
 
-/* ===== РЕЛЬЕФ: физическая карта (горы, леса, пустыни) под полупрозрачной политической раскраской ===== */
+/* ===== ГЕОГРАФИЧЕСКАЯ ПОДЛОЖКА =====
+   Раньше использовался legacy World_Physical_Map от Esri; этот слой выводится из эксплуатации.
+   Теперь карта получает базовую географию из стандартных OSM-тайлов. Запрашиваются только
+   тайлы текущего окна просмотра; фоновые загрузки и офлайн-предзагрузка не выполняются. */
 var PAX_RELIEF = true;
 try { PAX_RELIEF = localStorage.getItem('paxai_relief') !== '0'; } catch(e){}
-var PAX_RELIEF_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}';
+var PAX_BASE_MAP_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 function paxReliefAttach(m){
   if (!m || !window.L) return;
-  if (!m.getPane('relief')){
-    var pn = m.createPane('relief'); pn.style.zIndex = 210; pn.style.pointerEvents = 'none'; pn.classList.add('pax-relief-pane');
+  if (!m.getPane('paxBaseMap')){
+    var pn = m.createPane('paxBaseMap'); pn.style.zIndex = 180; pn.style.pointerEvents = 'none'; pn.classList.add('pax-base-map-pane');
   }
-  m._paxRelief = L.tileLayer(PAX_RELIEF_URL, { pane:'relief', maxNativeZoom:8, maxZoom:12, noWrap:true,
-    bounds:[[-85,-180],[85,180]], keepBuffer:3, updateWhenIdle:false });
+  m._paxRelief = L.tileLayer(PAX_BASE_MAP_URL, {
+    pane:'paxBaseMap', minZoom:1, maxNativeZoom:19, maxZoom:12,
+    keepBuffer:2, updateWhenIdle:true, updateWhenZooming:false
+  });
   if (PAX_RELIEF) m._paxRelief.addTo(m);
   var Credit = L.Control.extend({ options:{ position:'bottomright' }, onAdd:function(){
-    var d = L.DomUtil.create('div', 'pax-relief-credit'); d.textContent = 'Рельеф: Esri, USGS, NOAA';
-    d.style.display = PAX_RELIEF ? '' : 'none'; m._paxReliefCredit = d; return d;
+    var d = L.DomUtil.create('div', 'pax-relief-credit');
+    d.appendChild(document.createTextNode('© '));
+    var a = document.createElement('a'); a.href = 'https://www.openstreetmap.org/copyright'; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'OpenStreetMap contributors';
+    d.appendChild(a); d.style.display = PAX_RELIEF ? '' : 'none'; m._paxReliefCredit = d; return d;
   }});
   new Credit().addTo(m);
 }
@@ -8826,7 +8837,7 @@ function paxMapUI(){
       '<button data-mm="focus" title="Выделить мою страну"><i>🎯</i><span>Фокус</span></button>' +
       '<button data-mm="alliances" title="Союзники и враги вашей страны"><i>🤝</i><span>Союзы</span></button>' +
       '<button data-mm="influence" title="Сфера влияния"><i>🌐</i><span>Влияние</span></button>' +
-      '<button data-act="relief" title="Рельеф и природа: горы, леса, пустыни"><i>⛰</i><span>Рельеф</span></button>' +
+      '<button data-act="relief" title="Географическая подложка: суша, вода, реки и дороги"><i>🌍</i><span>Подложка</span></button>' +
       '<button data-lay="reg" title="Карта регионов: области, штаты, республики, провинции"><i>🗺</i><span>Регионы</span></button><hr>' +
       '<button data-lay="logi" title="Линии снабжения"><i>🚚</i><span>Логистика</span></button>' +
       '<button data-lay="sit" title="Оперативные сводки на карте"><i>📰</i><span>Сводки</span></button>' +
@@ -8960,7 +8971,7 @@ function initMap(geojson){
     markerZoomAnimation:false, wheelDebounceTime:25, wheelPxPerZoomLevel:100 });
   try { paxPerf(map); } catch(e){}
 
-  // океан — градиент из CSS; координатная сетка вместо спутниковых тайлов (работает и офлайн)
+  // Географическая подложка: реальные суша, вода, реки и дороги под историческими границами VESTARA.
   map.createPane('graticule'); map.getPane('graticule').style.zIndex = 250; map.getPane('graticule').style.pointerEvents = 'none';
   (function(){
     var lines = [], a, b;

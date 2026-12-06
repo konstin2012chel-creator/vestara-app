@@ -91,7 +91,7 @@ test('валидатор сохраняет координаты, направл
   html.includes("if (m.offset === 'north'") && html.includes('o.lat = ml; o.lng = mn;') && html.includes('o.count = Math.max(1, Math.min(30, Math.round(mc)))')
 );
 test('изменённый PWA-кэш имеет новую версию', () =>
-  fs.readFileSync(path.join(root, 'sw.js'), 'utf8').includes("const CACHE='vestara-v6';")
+  fs.readFileSync(path.join(root, 'sw.js'), 'utf8').includes("const CACHE='vestara-v7';")
 );
 
 test('дерево армии 1936 учитывает кавалерийские подразделения', () => {

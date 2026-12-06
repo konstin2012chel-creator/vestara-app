@@ -767,6 +767,8 @@ function battleGroup(W,e){
 }
 function unitMarkerGroup(W,e){
  var g=new T.Group(),n=Math.max(2,Math.min(10,Number(W.count)||5)),i,k,u;
+ /* Все группы WR имеют единый контракт анимации: даже если у маркера нет вспышек, массив существует. */
+ g.userData.fl=[];
  for(i=0;i<n;i++){
   k='inf';if(e===1&&i===n-1)k='cav';else if(e>=2&&i===n-1)k='tank';
   u=mkUnit(k,W.pc,e);u.position.set((i%5-2)*2.5,Math.floor(i/5)*3.2,0);u.rotation.z=0;g.add(u);
@@ -830,9 +832,9 @@ function draw(ts){var dt=Math.min(.1,(ts-t0)/1000||0);t0=ts;if(!M||!window.G||!G
   p.g.position.set(A[0],A[1],al);p.g.scale.setScalar(kv*p.k);p.g.rotation.z=Math.atan2(B[1]-A[1],B[0]-A[0]);p.s.position.set(A[0],A[1],.2);p.s.scale.set(8*kv*p.k,5*kv*p.k,.1);p.s.rotation.z=p.g.rotation.z;});
  /* армии и боевые группы */
  AR.forEach(function(r){var pos=armyPosition(r.idx,r.a)||r.pos,home=!(r.a&&r.a.f)&&!(G.gov&&G.gov.plans||[]).some(function(p){return p&&Array.isArray(p.arm)&&p.arm.some(function(v){return Number(v)===r.idx;});});r.g.visible=z>=8&&!!pos;if(!r.g.visible)return;put(r.g,pos[0],pos[1],kw,0);if(home){var rows=Math.ceil(AR.length/3);r.g.position.x+=((r.idx%3)-1)*18*kw;r.g.position.y+=(Math.floor(r.idx/3)-(rows-1)/2)*18*kw;}});
- WR.forEach(function(r){var on=z>=8;r.g.visible=on;if(!on)return;put(r.g,r.W.f[0],r.W.f[1],kw,0);r.g.userData.fl.forEach(function(m){m.visible=Math.random()<.07;});});
+ WR.forEach(function(r){var on=z>=8;r.g.visible=on;if(!on)return;put(r.g,r.W.f[0],r.W.f[1],kw,0);var flashes=r.g&&r.g.userData&&Array.isArray(r.g.userData.fl)?r.g.userData.fl:[];flashes.forEach(function(m){if(m)m.visible=Math.random()<.07;});});
  /* дроны и ракеты (современность, только война) */
- DR.forEach(function(d){var on=z>=7;d.g.visible=on;if(!on)return;var la=d.W.f[0]+.9*Math.sin(tt*d.w+d.ph),ln=d.W.f[1]+1.4*Math.cos(tt*d.w+d.ph);put(d.g,la,ln,kv*1.6,16*kv);d.g.userData.rot.forEach(function(r){r.rotation.z=tt*30;});d.g.userData.led.visible=Math.floor(tt*2)%2===0;});
+ DR.forEach(function(d){var on=z>=7;d.g.visible=on;if(!on)return;var la=d.W.f[0]+.9*Math.sin(tt*d.w+d.ph),ln=d.W.f[1]+1.4*Math.cos(tt*d.w+d.ph);put(d.g,la,ln,kv*1.6,16*kv);var rot=d.g&&d.g.userData&&Array.isArray(d.g.userData.rot)?d.g.userData.rot:[];rot.forEach(function(r){if(r&&r.rotation)r.rotation.z=tt*30;});if(d.g.userData&&d.g.userData.led)d.g.userData.led.visible=Math.floor(tt*2)%2===0;});
  if(e===4&&combatPoints().length&&z>=7){spT-=dt;if(spT<=0){spT=R(2,4.5);strike(Math.random()<.55?'m':'d');}}
  for(i=ST.length-1;i>=0;i--){var s=ST[i];s.u+=dt/s.dur;var tf=Math.min(1,s.u),la=s.a[0]+(s.b[0]-s.a[0])*tf,ln=s.a[1]+(s.b[1]-s.a[1])*tf,Q=pt(la,ln),zz=s.H*Math.sin(Math.PI*tf)*kv*.6,
    Q2=pt(s.a[0]+(s.b[0]-s.a[0])*Math.min(1,tf+.02),s.a[1]+(s.b[1]-s.a[1])*Math.min(1,tf+.02));
@@ -855,5 +857,5 @@ setInterval(function(){try{var m=window.map;if(!m||!window.L||!window.G||!G.play
  if(m!==M){if(M)detach();attach(m);}chk();if(bd_&&bd_.style.color!=='rgb(255, 128, 128)')bd_.textContent='3D: зум '+M.getZoom()+(M.getZoom()<7?' (приблизьте до 7)':' · городов '+cities.length);
  var s=era()+'|'+G.player+'|'+(G.turn||0)+'|'+wars().join(',')+'|'+JSON.stringify((G.mapMarkers||[]).filter(function(x){return x&&(x.type==='unit'||x.type==='battle');}).map(function(x){return[x.type,x.target,x.toward,x.lat,x.lng,x.count,x.color,x.turn,x.label];}))+'|'+JSON.stringify((G.gov&&G.gov.x&&G.gov.x.ar||[]).map(function(x){return[x.n,x.f,x.order,x.target,x.progress];}))+'|'+JSON.stringify((G.gov&&G.gov.plans||[]).map(function(x){return[x.id,x.type,x.target,x.arm,x.progress,x.geo||null];}))+'|'+JSON.stringify((G.armyx&&G.armyx.u||[]).map(function(x){return[x.id,x.p,x.l,x.t,x.m];}));
  if(s!==sig&&cities.length){sig=s;build();}}catch(e){bad(e);}},700);
-window.VESTARA3D={_mk:mkCity,_route:mkRoute,_sty:styleOf,_unit:mkUnit,_formation:formation,_plane:mkPlane,_train:mkTrain,_street:mkStreetVehicle,_streetTypes:streetTypes,rebuild:function(){sig='';}};
+window.VESTARA3D={_mk:mkCity,_route:mkRoute,_sty:styleOf,_unit:mkUnit,_formation:formation,_plane:mkPlane,_train:mkTrain,_street:mkStreetVehicle,_streetTypes:streetTypes,_unitMarker:unitMarkerGroup,_battleGroup:battleGroup,rebuild:function(){sig='';}};
 })();
