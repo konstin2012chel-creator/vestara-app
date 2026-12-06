@@ -6,11 +6,7 @@ const vm = require('vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const root = path.join(__dirname, '..');
 const three = fs.readFileSync(path.join(root, 'three.min.js'), 'utf8');
-let world = fs.readFileSync(path.join(root, 'world3d.js'), 'utf8');
-world = world.replace(
-  'window.VESTARA3D={_mk:mkCity,_route:mkRoute,_sty:styleOf,rebuild:function(){sig=\'\';}};',
-  'window.VESTARA3D={_mk:mkCity,_route:mkRoute,_sty:styleOf,_unit:mkUnit,_formation:formation,_plane:mkPlane,rebuild:function(){sig=\'\';}};'
-);
+const world = fs.readFileSync(path.join(root, 'world3d.js'), 'utf8');
 const context = {
   console,
   setInterval: () => 0,

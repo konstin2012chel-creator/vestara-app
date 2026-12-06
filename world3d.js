@@ -222,9 +222,11 @@ function mkCity(c,e,lod){var r=rg(hs(c.n)),tr=tier(c),Rr=[14,22,32,48][tr],B=new
   if(!on_)[[3,3],[-3,3],[3,-3],[-3,-3]].forEach(function(q){B.box(q[0],q[1],.2,1.2,1.2,6.5,0,k0,1);B.pyr(q[0],q[1],6.7,1.2,1.2,2.2,0,B.k(0x5a6a5a));});}
  if(tr>=2&&kind!=='tv'&&kind!=='eiffel')B.disc(0,0,6,.22,B.k(0xcfc6b2,.04),10);
  if(sty==='paris'&&sp.length){var ap=pol(sp[0],7),pc=Math.cos(sp[0]+1.5708)*1.8,ps=Math.sin(sp[0]+1.5708)*1.8,st0=B.k(0xd8cfb8,.04);B.box(ap[0]+pc,ap[1]+ps,.2,1.6,1.6,4.2,sp[0],st0,.5);B.box(ap[0]-pc,ap[1]-ps,.2,1.6,1.6,4.2,sp[0],st0,.5);B.box(ap[0],ap[1],4.4,1.8,5.2,1.2,sp[0],st0,.5);}
- var g=new T.Group();g.add(B.mesh());if(Bt.p.length)g.add(Bt.mesh(tmat()));var CC=[0xdd3333,0x3399cc,0xeeeeee,0x333333,0xeeaa44,0x33aa55],nc=hh?(e===1?5:e===4?18:11):0,cars=[],cr;
- for(i=0;i<nc&&paths.length;i++){cr=new T.Group();bx(cr,2.2,1.1,.9,e===1?0x2a2a2a:CC[i%6],0,0,0);cr.u={s:(r()*2-1)*Rr*.9,v:(r()<.5?1:-1)*(3+r()*4),p:(r()*paths.length)|0,L:Rr*.9};g.add(cr);cars.push(cr);}
- g.userData.cars=cars;g.userData.paths=paths;g.userData.sty=sty;return g;}
+ var g=new T.Group();g.add(B.mesh());if(Bt.p.length)g.add(Bt.mesh(tmat()));
+ /* Городской транспорт: отдельные исторические кузова, а не одинаковые коробки. */
+ var CC=[0x202020,0x26313b,0x6a2f28,0x5c6847,0xb7b2a1,0x3e5368],types=streetTypes(e),nc=hh?(e===1?5:e===2?9:e===3?7:18):0,cars=[],cr;
+ for(i=0;i<nc&&paths.length;i++){cr=mkStreetVehicle(e,types[i%types.length],CC[i%CC.length]);cr.u={s:(r()*2-1)*Rr*.9,v:(r()<.5?1:-1)*(3+r()*4),p:(r()*paths.length)|0,L:Rr*.9};g.add(cr);cars.push(cr);}
+ g.userData.cars=cars;g.userData.paths=paths;g.userData.sty=sty;g.userData.era=e;return g;}
 function freeCity(g){sc.remove(g);g.traverse(function(o){if(o.userData&&o.userData.own&&o.geometry)o.geometry.dispose();});}
 function mkPlane(e,kind,c){
  var g=new T.Group(),bomber=kind==='b',body=e===1?0x6a6048:e===2?0x72735e:e===3?0x59644d:0x46534d,metal=0x343b3c;
@@ -262,10 +264,32 @@ function mkPlane(e,kind,c){
  });
  g.userData.kind='plane';return g;
 }
-function mkTrain(e,c){var g=new T.Group(),i;
- if(e<4){bx(g,6,2.2,2.2,0x1d1d1d,0,0,.4);var b=cy(g,1.2,5,0x2a2a2a,.5,0,1.2);b.rotation.y=Math.PI/2;cy(g,.5,2,0x111111,1.8,0,2.4);for(i=1;i<4;i++)bx(g,5,2,2,i%2?0x7a5233:c,-i*6.2,0,.4);}
- else{bx(g,9,2.2,2.2,0xf5f5f5,0,0,.4);bx(g,2.5,1.8,1.6,0xf5f5f5,5.2,0,.4);for(i=1;i<5;i++){bx(g,8,2.1,2.1,0xf5f5f5,-i*8.4,0,.4);bx(g,8,2.15,.5,c,-i*8.4,0,1.2);}}
- return g;}
+function mkTrain(e,c,variant){
+ var g=new T.Group(),i;
+ if(e===2&&variant==='streamliner'){
+  /* Редкий для 1936 года обтекаемый дизель-поезд: ранний алюминиевый состав в духе довоенных streamliner. */
+  for(i=0;i<3;i++){var stream=mk1930sStreamlinerCar(c,i);stream.position.x=5-i*8.15;g.add(stream);}
+  g.userData.kind='1930s-diesel-streamliner';g.userData.era=e;return g;
+ }
+ if(e===4){
+  /* Современная электричка/скоростной состав: кабины, сплошное остекление, двери, тележки и оборудование на крыше. */
+  for(i=0;i<5;i++){
+   var car=mkModernRailCar(c,i===0||i===4,i);
+   car.position.x=6-i*8.35;g.add(car);
+  }
+  g.userData.kind='modern-electric-train';
+ }else{
+  /* Паровозы оставлены основным типом для 1914, 1936 и 1945 годов. */
+  var loco=mkSteamLocomotive(e,c);g.add(loco);
+  var tender=mkTender(e);tender.position.x=-4.85;g.add(tender);
+  for(i=0;i<3;i++){
+   var freight=e===3&&i!==1,coach=mkHistoricalCoach(e,c,i,freight);
+   coach.position.x=-9.2-i*8.25;g.add(coach);
+  }
+  g.userData.kind='steam-train';
+ }
+ g.userData.era=e;return g;
+}
 /* ---------- единый стиль военных миниатюр ---------- */
 function ell(g,sx,sy,sz,c,x,y,z){var m=new T.Mesh(US,mat(c));m.scale.set(sx,sy,sz);m.position.set(x,y,z);g.add(m);return m;}
 function rod(g,a,b,r0,r1,c,seg){
@@ -274,6 +298,249 @@ function rod(g,a,b,r0,r1,c,seg){
  var rr1=r1||r0,key=[Math.round(r0*100),Math.round(rr1*100),Math.round(len*100),seg||8].join('|'),geo=RG[key]||(RG[key]=new T.CylinderGeometry(rr1,r0,len,seg||8)),m=new T.Mesh(geo,mat(c));
  m.position.copy(A.add(B).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());g.add(m);return m;
 }
+/* ---------- детализированный гражданский и железнодорожный транспорт по эпохам ---------- */
+function wheel(g,x,y,z,r,thick,tire,hub,spokes){
+ var key='roadwheel|'+r.toFixed(3)+'|'+thick.toFixed(3),geo=RG[key]||(RG[key]=new T.CylinderGeometry(r,r,thick,16,1));
+ var m=new T.Mesh(geo,mat(tire));m.position.set(x,y,z);g.add(m);
+ var capGeo=RG[key+'|cap']||(RG[key+'|cap']=new T.CylinderGeometry(r*.28,r*.28,thick*1.18,12));
+ var cap=new T.Mesh(capGeo,mat(hub));cap.position.set(x,y+(y>=0?1:-1)*thick*.12,z);g.add(cap);
+ if(spokes){
+  var skey='wheelspokes|'+r.toFixed(3)+'|'+thick.toFixed(3)+'|'+spokes,sg=y>=0?1:-1,geoSp=RG[skey];
+  if(!geoSp){
+   var verts=[],half=Math.max(.018,r*.035),inner=r*.16,outer=r*.79;
+   function quad(a,b,c,d){verts.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2],a[0],a[1],a[2],c[0],c[1],c[2],d[0],d[1],d[2]);}
+   for(var j=0;j<spokes;j++){
+    var a=j/spokes*TP,nx=-Math.sin(a)*half,nz=Math.cos(a)*half,ix=Math.cos(a)*inner,iz=Math.sin(a)*inner,ox=Math.cos(a)*outer,oz=Math.sin(a)*outer,dep=thick*.11;
+    var p1=[ix+nx,-dep,iz+nz],p2=[ox+nx,-dep,oz+nz],p3=[ox-nx,-dep,oz-nz],p4=[ix-nx,-dep,iz-nz];
+    var q1=[ix+nx,dep,iz+nz],q2=[ox+nx,dep,oz+nz],q3=[ox-nx,dep,oz-nz],q4=[ix-nx,dep,iz-nz];
+    quad(p1,p2,p3,p4);quad(q4,q3,q2,q1);quad(p1,q1,q2,p2);quad(p2,q2,q3,p3);quad(p3,q3,q4,p4);quad(p4,q4,q1,p1);
+   }
+   geoSp=new T.BufferGeometry();geoSp.setAttribute('position',new T.BufferAttribute(new Float32Array(verts),3));geoSp.computeVertexNormals();RG[skey]=geoSp;
+  }
+  var spokesMesh=new T.Mesh(geoSp,mat(hub));spokesMesh.position.set(x,y+sg*thick*.20,z);g.add(spokesMesh);
+ }
+ return m;
+}
+function streetTypes(e){
+ if(e===1)return ['touring1914','horseCarriage','horseCarriage','delivery1914','roadster1914'];
+ if(e===2)return ['sedan1936','sedan1936','bus1936','lorry1936','coupe1936'];
+ if(e===3)return ['jeep1945','militaryTruck1945','staffCar1945','militaryTruck1945','jeep1945'];
+ return ['sedan2024','suv2024','bus2024','van2024','sedan2024','delivery2024'];
+}
+function roadWheels(g,xs,width,z,r,tire,hub,spokes){
+ xs.forEach(function(x){[-1,1].forEach(function(side){wheel(g,x,side*width,z,r,.19,tire,hub,spokes);});});
+}
+function mkStreetVehicle(e,type,color){
+ var g=new T.Group(),dark=0x202326,rubber=0x171a1c,glass=0x263d49,chrome=e===1?0x9c8350:0x8c9295,body=color||0x586348;
+ function win(x,y,z,w,h){bx(g,w,.045,h,glass,x,y,z);bx(g,w+.10,.055,.055,chrome,x,y,z-.03);}
+ if(e===1){
+  if(type==='horseCarriage'){
+   /* Конный экипаж: деревянные спицы, кузов-карета, оглобли и пара лошадей. */
+   bx(g,1.75,1.22,.55,0x563c2b,-.35,0,.94);bx(g,1.35,1.16,.22,0x7a4d2e,-.35,0,1.50);
+   bx(g,.20,1.40,.65,0x493326,-.35,0,1.64);bx(g,1.55,1.28,.13,0x35271f,-.35,0,2.12);
+   roadWheels(g,[-1.08,.38],.72,.92,.55,0x2e2119,0x927444,12);
+   [-.4,.4].forEach(function(y){rod(g,[.35,y,.85],[1.8,y,1.0],.035,.035,0x765333);});
+   [-.42,.42].forEach(function(y){
+    ell(g,.62,.25,.32,0x76503a,2.10,y,1.00);rod(g,[1.95,y,1.05],[2.23,y,1.50],.13,.09,0x76503a,8);ell(g,.20,.16,.16,0x76503a,2.32,y,1.52);
+    for(var k=0;k<4;k++){var xx=1.78+(k%2)*.48,yy=y+(k<2?-.08:.08);rod(g,[xx,yy,.90],[xx+(k%2?.08:-.08),yy,.18],.07,.05,0x5e412f);}
+    rod(g,[1.6,y,1.18],[.55,y,1.72],.025,.025,0x4b3324);
+   });
+   g.userData.vehicleType='horseCarriage';g.userData.era=1;return g;
+  }
+  if(type==='roadster1914'){
+   /* Открытый довоенный спортивный roadster в духе Stutz Bearcat: длинный капот, низкое двухместное сиденье, отдельные крылья. */
+   bx(g,3.85,1.20,.28,0x211d1a,-.10,0,.62);bx(g,1.45,.92,.60,body,.72,0,.82);bx(g,1.30,1.00,.14,0x171819,.72,0,1.41);
+   bx(g,1.10,1.08,.56,0x4b3027,-.90,0,.80);bx(g,.85,.82,.16,0x241d19,-.90,0,1.46);
+   bx(g,.06,.94,.58,glass,-.05,0,1.48);[-.40,.40].forEach(function(y){rod(g,[-.05,y,1.16],[-.05,y,1.96],.035,.035,chrome);});
+   roadWheels(g,[-1.28,.97],.76,.52,.39,0x171a1c,0x97784b,12);
+   bx(g,.10,.80,.66,chrome,1.56,0,.78);[-.42,.42].forEach(function(y){ell(g,.16,.15,.15,chrome,1.54,y,1.28);});
+   ell(g,.34,.16,.34,0x1b1b1a,-1.80,0,.68);ell(g,.25,.13,.25,0x9b865d,-1.80,0,.68);
+   g.userData.vehicleType='roadster1914';g.userData.era=1;return g;
+  }
+  if(type==='delivery1914'){
+   /* Лёгкий довоенный моторный фургон: открытая водительская площадка и деревянный грузовой короб. */
+   bx(g,3.55,1.30,.28,0x252525,-.05,0,.62);bx(g,1.06,1.18,.54,body,.98,0,.82);bx(g,.92,1.05,.14,0x17191a,.98,0,1.39);
+   bx(g,2.02,1.18,.98,0x654b31,-1.00,0,.83);bx(g,2.04,1.22,.10,0x30271f,-1.00,0,1.84);
+   for(var q=0;q<5;q++){bx(g,.06,.055,.82,0x8b6744,-1.82+q*.40,0,.93);}
+   bx(g,.05,1.10,.60,glass,.22,0,1.47);[-.49,.49].forEach(function(y){rod(g,[.22,y,1.14],[.22,y,2.02],.03,.03,chrome);});
+   roadWheels(g,[-1.28,1.18],.78,.52,.36,0x171a1c,0x987c50,12);
+   bx(g,.10,.80,.62,chrome,1.58,0,.75);[-.42,.42].forEach(function(y){ell(g,.14,.14,.14,chrome,1.57,y,1.26);});
+   g.userData.vehicleType='delivery1914';g.userData.era=1;return g;
+  }
+  /* Ранний открытый touring car образца Ford Model T: высокая посадка, прямые крылья, латунный радиатор и деревянные спицы. */
+  bx(g,2.70,1.12,.28,0x252525,-.05,0,.66);bx(g,1.05,.86,.54,0x171819,.70,0,.84);bx(g,1.05,.94,.18,0x111314,.70,0,1.38);
+  bx(g,1.04,1.04,.55,0x171819,-.76,0,.84);bx(g,.70,.90,.12,0x4a2d20,-.77,0,1.39);
+  bx(g,.06,.92,.62,glass,-.10,0,1.52);[-.38,.38].forEach(function(y){rod(g,[-.10,y,1.18],[-.10,y,2.02],.035,.035,chrome);});
+  bx(g,1.85,1.66,.08,0x171819,-.05,0,.55);
+  roadWheels(g,[-.94,.90],.78,.53,.36,0x171a1c,0x9c8350,12);
+  bx(g,.10,.78,.70,chrome,1.28,0,.78);for(var a=0;a<5;a++)bx(g,.025,.62,.025,0x514b43,1.34,-.26+a*.13,.85);
+  [-.44,.44].forEach(function(y){ell(g,.17,.17,.17,chrome,1.23,y,1.27);ell(g,.105,.105,.105,0xe4cf91,1.35,y,1.28);});
+  bx(g,.14,1.02,.08,0x252525,-1.48,0,.83);rod(g,[-1.0,-.48,1.12],[-.55,-.48,1.65],.025,.025,chrome);
+  ell(g,.08,.08,.08,0x6e6252,-.10,-.30,1.82);
+  g.userData.vehicleType='touring1914';g.userData.era=1;return g;
+ }
+ if(e===2){
+  var bus=type==='bus1936',truck=type==='lorry1936',length=bus?4.8:truck?4.2:3.85,width=bus?1.82:1.62;
+  bx(g,length,width,.42,0x25282a,-.05,0,.62);
+  if(bus){
+   bx(g,4.55,width,1.45,body,-.12,0,1.02);bx(g,4.30,width+.03,.18,0x292b2a,-.18,0,2.45);
+   for(var q=0;q<7;q++){var wx=-1.82+q*.58;win(wx,width/2+.025,1.75,.43,.70);win(wx,-width/2-.025,1.75,.43,.70);}
+   bx(g,.22,.07,.90,chrome,-2.36,0,1.27);
+  }else if(type==='coupe1936'){
+   /* Межвоенное двухдверное купе: длинный капот, короткая покатая крыша и отдельные крылья. */
+   ell(g,1.72,.70,.48,body,-.10,0,1.12);bx(g,2.75,1.48,.38,body,-.10,0,.91);
+   bx(g,1.50,1.30,.72,body,.38,0,1.42);bx(g,1.38,1.18,.54,glass,.38,0,1.52);
+   win(-.12,width/2+.03,1.58,.72,.46);win(-.12,-width/2-.03,1.58,.72,.46);
+   ell(g,.56,.14,.13,body,-1.23,.73,.92);ell(g,.56,.14,.13,body,-1.23,-.73,.92);
+   roadWheels(g,[-1.22,1.16],.82,.52,.36,rubber,0x777a78,5);
+   [-.52,.52].forEach(function(y){ell(g,.15,.13,.13,chrome,1.60,y,1.02);});
+   g.userData.vehicleType=type;g.userData.era=2;return g;
+  }else if(truck){
+   bx(g,1.35,width,.92,body,.96,0,1.04);bx(g,1.10,1.42,.64,glass,1.02,0,1.72);bx(g,2.25,width,.85,0x715b3d,-1.15,0,1.00);
+   for(var q=0;q<4;q++)bx(g,.08,.055,.82,0x463c2d,-2.15+q*.55,0,1.01);
+  }else{
+   ell(g,1.78,.72,.56,body,-.08,0,1.17);bx(g,2.20,1.45,.42,body,-.10,0,.95);
+   bx(g,1.52,1.36,.74,body,.45,0,1.45);bx(g,1.40,1.18,.54,glass,.42,0,1.58);
+   [-.68,.56].forEach(function(wx){win(wx,width/2+.025,1.61,.62,.54);win(wx,-width/2-.025,1.61,.62,.54);});
+   ell(g,.16,.14,.14,chrome,1.92,-.52,1.07);ell(g,.16,.14,.14,chrome,1.92,.52,1.07);
+  }
+  roadWheels(g,truck?[-1.55,-.88,1.25]:bus?[-1.75,1.72]:[-1.28,1.20],width*.57,.53,truck?.39:.35,rubber,0x777a78,5);
+  bx(g,.15,width+.16,.12,0x282b2c,1.93,0,.70);
+  g.userData.vehicleType=type;g.userData.era=2;return g;
+ }
+ if(e===3){
+  if(type==='jeep1945'){
+   bx(g,3.15,1.55,.30,0x414d39,0,0,.70);bx(g,1.25,1.52,.62,0x4d5a41,.90,0,.94);bx(g,.82,1.38,.42,0x4d5a41,1.08,0,1.44);
+   bx(g,.06,1.40,.62,0x263943,.28,0,1.56);[-.55,.55].forEach(function(y){rod(g,[.28,y,1.20],[.28,y,2.12],.035,.035,0x9a9d8b);});
+   for(var k=0;k<7;k++)bx(g,.055,.055,.52,0x242a24,1.62,-.48+k*.16,.90);
+   roadWheels(g,[-1.04,1.06],.82,.58,.42,0x252923,0x646a5d,5);
+   ell(g,.39,.18,.39,0x343b32,-1.10,1.00,.64);ell(g,.39,.18,.39,0x343b32,-1.10,-1.00,.64);
+   [-.56,.56].forEach(function(y){ell(g,.17,.17,.17,0xe0d4a0,1.58,y,1.18);});
+   g.userData.vehicleType='jeep1945';g.userData.era=3;return g;
+  }
+  if(type==='militaryTruck1945'){
+   bx(g,4.75,1.82,.38,0x444f3a,-.10,0,.68);bx(g,1.45,1.78,.94,0x4c5942,1.26,0,1.06);bx(g,1.16,1.52,.64,glass,1.29,0,1.62);
+   bx(g,2.55,1.72,.08,0x4b523c,-1.23,0,1.10);bx(g,2.50,1.66,1.02,0x5a624c,-1.23,0,1.23);
+   ell(g,.80,.85,.62,0x5d6655,-1.23,0,2.24);bx(g,.12,1.84,.12,0x343a30,-.10,0,1.84);
+   roadWheels(g,[-1.75,-1.12,1.18],1.02,.62,.44,0x252925,0x666b60,6);
+   g.userData.vehicleType=type;g.userData.era=3;return g;
+  }
+  /* Штабной седан 1940-х: закрытый кузов, отдельные крылья, ступенчатый багажник и круглые фары. */
+  ell(g,1.85,.73,.52,0x49533f,-.10,0,1.10);bx(g,2.9,1.50,.34,0x46523d,-.08,0,.76);
+  bx(g,1.75,1.32,.82,0x46523d,-.05,0,1.50);bx(g,1.62,1.22,.58,glass,-.08,0,1.57);
+  [-.70,.57].forEach(function(wx){win(wx,.77,1.62,.55,.49);win(wx,-.77,1.62,.55,.49);});
+  roadWheels(g,[-1.13,1.10],.82,.55,.39,0x252925,0x77796f,6);
+  [-.53,.53].forEach(function(y){ell(g,.16,.13,.13,0xd7d0ac,1.52,y,1.02);});
+  g.userData.vehicleType='staffCar1945';g.userData.era=3;return g;
+ }
+ /* Современные легковые автомобили, SUV, фургоны и автобусы. */
+ var bus=type==='bus2024',van=type==='van2024'||type==='delivery2024',suv=type==='suv2024',len=bus?5.3:van?4.2:suv?4.15:3.9,wid=bus?1.95:1.76;
+ bx(g,len,wid,.38,0x252a2d,-.08,0,.65);
+ if(bus){
+  bx(g,5.05,wid,1.62,body,-.05,0,1.08);ell(g,2.52,wid*.49,.27,body,-.05,0,2.55);
+  for(var q=0;q<8;q++){var wx=-2.20+q*.62;win(wx,wid/2+.035,1.88,.47,.86);win(wx,-wid/2-.035,1.88,.47,.86);}
+  bx(g,.22,.10,.82,chrome,2.40,0,1.22);
+ }else if(van){
+  bx(g,4.00,wid,1.35,body,-.12,0,1.05);bx(g,1.26,wid,1.10,body,1.24,0,1.18);
+  win(1.16,wid/2+.03,1.78,.64,.65);win(1.16,-wid/2-.03,1.78,.64,.65);
+  for(var q=0;q<3;q++){win(-.72+q*.58,wid/2+.03,1.75,.46,.54);win(-.72+q*.58,-wid/2-.03,1.75,.46,.54);}
+ }else{
+  ell(g,1.80,.77,.50,body,-.08,0,1.17);bx(g,2.52,1.55,.42,body,-.08,0,.94);
+  var roof=suv?.94:.76;ell(g,roof,.69,.50,body,-.20,0,1.73);bx(g,1.48,1.30,.42,glass,-.19,0,1.69);
+  [-.70,.55].forEach(function(wx){win(wx,wid/2+.035,1.68,.52,.45);win(wx,-wid/2-.035,1.68,.52,.45);});
+  bx(g,.16,1.54,.12,0x9aa2a5,1.92,0,.73);
+ }
+ roadWheels(g,bus?[-1.92,1.90]:[-1.20,1.18],wid*.58,.56,bus?.40:.36,0x191d20,0x9ba1a5,5);
+ [-.55,.55].forEach(function(y){ell(g,.13,.10,.10,0xe9ebd2,2.03,y,.99);ell(g,.10,.09,.09,0xb83229,-2.0,y,.96);});
+ if(type==='suv2024'){bx(g,.16,.18,.36,0x252a2d,.48,wid/2+.11,1.75);bx(g,.16,.18,.36,0x252a2d,.48,-wid/2-.11,1.75);}
+ g.userData.vehicleType=type;g.userData.era=4;return g;
+}
+function mkSteamLocomotive(e,c){
+ var g=new T.Group(),body=e===1?0x242b2a:e===2?0x26352d:0x222725,metal=0x3b4140,trim=e===1?0x987544:0x777d78;
+ /* рама, котёл и дымовая камера */
+ bx(g,5.2,1.85,.42,0x1b2020,-.15,0,.62);
+ rod(g,[-1.72,0,1.48],[1.82,0,1.48],.64,.64,body,16);ell(g,.68,.68,.68,0x303636,1.92,0,1.48);
+ cy(g,.21,.76,body,1.52,0,2.06);cy(g,.30,.10,trim,1.52,0,2.76);cy(g,.28,.37,body,.15,0,2.04);cy(g,.19,.30,trim,-.75,0,1.98);
+ bx(g,1.42,1.82,1.98,body,-2.15,0,.78);bx(g,1.58,2.0,.18,0x171b1b,-2.15,0,2.72);
+ bx(g,.10,.95,.77,0x131b1c,-2.19,0,1.86);
+ [-1,1].forEach(function(side){
+  for(var j=0;j<3;j++){var x=-.90+j*.90;wheel(g,x,side*.96,.67,.59,.19,metal,trim,8);}
+  wheel(g,2.10,side*.90,.44,.38,.16,metal,trim,6);wheel(g,-1.78,side*.90,.38,.30,.15,metal,trim,6);
+  rod(g,[-1.02,side*1.08,.68],[.93,side*1.08,.68],.065,.065,trim,8);
+  rod(g,[.93,side*1.08,.68],[1.80,side*1.08,.68],.055,.055,trim,8);
+  bx(g,2.65,.10,.12,trim,.08,side*1.02,1.45);
+ });
+ bx(g,.14,1.96,.14,trim,2.66,0,.70);ell(g,.22,.20,.22,0xf0dda0,2.65,0,1.62);
+ rod(g,[2.45,-.75,1.22],[2.80,-.75,1.22],.07,.07,trim,8);rod(g,[2.45,.75,1.22],[2.80,.75,1.22],.07,.07,trim,8);
+ g.userData.kind='steam-locomotive';g.userData.era=e;return g;
+}
+function mkTender(e){
+ var g=new T.Group(),body=e===1?0x252b29:e===2?0x29332e:0x262b29;
+ bx(g,3.2,1.95,.36,0x1b2020,0,0,.55);bx(g,2.9,1.82,1.30,body,-.15,0,.88);
+ bx(g,2.55,1.48,.35,0x171b19,-.15,0,2.20);ell(g,.85,.62,.27,0x171615,-.25,0,2.50);
+ [-1,1].forEach(function(side){[-.95,.88].forEach(function(x){wheel(g,x,side*1.02,.45,.40,.16,0x343a38,0x888d85,8);});});
+ return g;
+}
+function mkHistoricalCoach(e,c,index,freight){
+ var g=new T.Group(),body=e===1?(index%2?0x3c493f:0x59352e):e===2?(index%2?0x34483d:0x59352e):0x514c3c,roof=e===3?0x292d2a:0x272b2a,glass=0x263c48;
+ bx(g,7.15,2.05,.38,0x1c2221,-.15,0,.78);bx(g,6.95,1.96,1.58,body,-.15,0,1.08);
+ ell(g,3.48,.97,.27,roof,-.15,0,2.70);bx(g,6.86,2.0,.10,0x8b7959,-.15,0,2.18);
+ if(freight){
+  bx(g,5.65,1.88,.95,0x655b46,-.25,0,1.48);bx(g,.10,1.92,.78,0x393e38,-.25,0,1.50);
+  for(var k=0;k<4;k++)bx(g,.045,.045,1.10,0x9a8b6c,-2.25+k*1.28,1.01,1.31);
+  bx(g,.90,.06,.78,0x3b4039,-.20,-1.02,1.48);
+ }else{
+  for(var k=0;k<6;k++){
+   var x=-2.85+k*1.08;
+   bx(g,.68,.06,.58,glass,x,1.02,1.68);bx(g,.68,.06,.58,glass,x,-1.02,1.68);
+   bx(g,.075,.09,.70,0x99805b,x-.38,1.02,1.62);bx(g,.075,.09,.70,0x99805b,x+.38,-1.02,1.62);
+  }
+  bx(g,.60,.08,1.05,body,2.70,1.02,1.20);bx(g,.60,.08,1.05,body,2.70,-1.02,1.20);
+ }
+ [-1,1].forEach(function(side){
+  [-2.30,2.05].forEach(function(x){
+   bx(g,1.35,.20,.28,0x242a29,x,side*1.0,.57);
+   wheel(g,x-.36,side*1.08,.43,.36,.15,0x353b3b,0x8d918c,8);
+   wheel(g,x+.36,side*1.08,.43,.36,.15,0x353b3b,0x8d918c,8);
+  });
+  bx(g,.10,.12,.48,0x1b2020,3.40,side*1.04,1.02);
+ });
+ g.userData.kind=freight?'historical-freight-wagon':'historical-passenger-coach';g.userData.era=e;return g;
+}
+function mk1930sStreamlinerCar(c,index){
+ var g=new T.Group(),metal=0xa9b2b5,roof=0x6d777c,glass=0x1e3440,stripe=index%2?0x7d3430:0x344c61;
+ bx(g,7.55,2.04,.34,0x262b2c,-.10,0,.78);bx(g,7.38,1.98,1.44,metal,-.10,0,1.13);
+ ell(g,3.62,.98,.30,roof,-.10,0,2.55);bx(g,7.20,2.00,.13,stripe,-.10,0,1.15);
+ for(var k=0;k<6;k++){var x=-2.72+k*.98;bx(g,.73,.05,.62,glass,x,1.01,1.70);bx(g,.73,.05,.62,glass,x,-1.01,1.70);}
+ if(index===0||index===2){var dir=index===0?1:-1;ell(g,.76,.92,.64,metal,dir*3.55,0,1.60);bx(g,.08,1.30,.58,glass,dir*4.08,0,1.72);[-.43,.43].forEach(function(y){ell(g,.12,.10,.12,0xf1dfac,dir*4.05,y,1.08);});}
+ [-1,1].forEach(function(side){[-2.55,2.48].forEach(function(x){bx(g,1.12,.18,.24,0x383d3e,x,side*1.03,.58);wheel(g,x-.32,side*1.08,.42,.33,.15,0x343a3b,0x92999b,4);wheel(g,x+.32,side*1.08,.42,.33,.15,0x343a3b,0x92999b,4);});});
+ g.userData.kind='1930s-streamliner-car';g.userData.era=2;return g;
+}
+
+function mkModernRailCar(c,end,index){
+ var g=new T.Group(),body=0xb9c2c7,roof=0x89949a,glass=0x203b4c,stripe=index%2?0x1e6790:0x287a91;
+ bx(g,7.75,2.18,.34,0x20282b,-.10,0,.83);bx(g,7.55,2.08,1.55,body,-.10,0,1.16);
+ ell(g,3.72,1.02,.30,roof,-.10,0,2.68);bx(g,7.35,2.12,.16,stripe,-.10,0,1.20);
+ for(var k=0;k<7;k++){
+  var x=-3.05+k*.91;bx(g,.66,.05,.66,glass,x,1.07,1.76);bx(g,.66,.05,.66,glass,x,-1.07,1.76);
+  bx(g,.055,.07,.78,0x87949a,x-.37,1.10,1.68);bx(g,.055,.07,.78,0x87949a,x+.37,-1.10,1.68);
+ }
+ bx(g,.44,.06,1.18,body,2.35,1.10,1.10);bx(g,.44,.06,1.18,body,2.35,-1.10,1.10);
+ if(end){
+  var nose=index===4?-1:1;
+  ell(g,.82,.94,.70,body,nose*3.63,0,1.66);bx(g,.10,1.35,.62,glass,nose*4.23,0,1.81);
+  [-.48,.48].forEach(function(y){ell(g,.13,.12,.13,0xf2eee0,nose*4.21,y,1.16);});
+ }
+ [-1,1].forEach(function(side){
+  [-2.65,2.55].forEach(function(x){bx(g,1.18,.20,.28,0x343a3b,x,side*1.08,.62);wheel(g,x-.34,side*1.13,.43,.34,.15,0x252a2b,0x9fa7aa,5);wheel(g,x+.34,side*1.13,.43,.34,.15,0x252a2b,0x9fa7aa,5);});
+ });
+ if(index===1){
+  bx(g,1.55,.86,.23,roof,-.45,0,2.96);bx(g,.10,.12,.88,0x343d40,-.45,.0,3.08);
+  rod(g,[-1.10,-.40,3.00],[-.44,0,3.78],.035,.035,0x343d40);rod(g,[-1.10,.40,3.00],[-.44,0,3.78],.035,.035,0x343d40);rod(g,[-.44,0,3.78],[.22,.40,3.00],.035,.035,0x343d40);
+ }
+ g.userData.kind='modern-electric-railcar';g.userData.era=4;return g;
+}
+
 function uniform(e){return e===1?{coat:0x606d7a,pants:0x596474,helmet:0x4e5b68,web:0x66513b,boots:0x28292b}:
  e===2?{coat:0x6d7058,pants:0x555d49,helmet:0x555d4e,web:0x65533b,boots:0x292a25}:
  e===3?{coat:0x59694a,pants:0x596348,helmet:0x4d5c43,web:0x746044,boots:0x282923}:
@@ -495,7 +762,7 @@ function build(){var e=era();clear(PL);clear(TR);clear(WR);clear(AR);clear(DR);c
   if(!o.length)return;var m=mkRoute(a,o[0][0],hs(a.n+o[0][0].n));RT.push(m);
   [1,2].forEach(function(n){if(!o[n]||o[n][1]>18)return;var jp=m.pts[Math.floor(m.pts.length*(n===1?.4:.7))];RT.push(mkRoute(o[n][0],{lat:jp[0],lng:jp[1],n:'j'+n},hs(o[n][0].n)));});});
  var tot=0;RT.forEach(function(R){R.off=tot;tot+=R.pts.length-1;});
- RT.forEach(function(R){var cnt=R.len>5?2:1;for(var q=0;q<cnt;q++){var tg=mkTrain(e,ownCol(R.a));sc.add(tg);TR.push({g:tg,R:R,s:Math.random()*R.len,dir:q?-1:1,v:e===4?1.3:.7});}});
+ var trainStride=Math.max(1,Math.ceil(RT.length/18)),trainNo=0;RT.forEach(function(R,ri){if(ri%trainStride!==0)return;var variant=e===2&&trainNo%4===0?'streamliner':null,tg=mkTrain(e,ownCol(R.a),variant);sc.add(tg);TR.push({g:tg,R:R,s:Math.random()*R.len,dir:trainNo%2?-1:1,v:e===4?1.3:.7});trainNo++;});
  if(tot){var geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(new Float32Array(tot*6),3));rails=new T.LineSegments(geo,new T.LineBasicMaterial({color:0x2a2420}));rails.frustumCulled=false;sc.add(rails);}
  WP.forEach(function(W){var g=W.marker&&W.marker.type==='unit'?unitMarkerGroup(W,e):battleGroup(W,e);sc.add(g);WR.push({g:g,W:W});
   if(e===4&&(!W.marker||W.marker.type==='battle')){for(var j=0;j<2;j++){var q=mkQuad();sc.add(q);DR.push({g:q,W:W,ph:R()*6.28,w:R(.5,.9)});}}});
@@ -562,5 +829,5 @@ setInterval(function(){try{var m=window.map;if(!m||!window.L||!window.G||!G.play
  if(m!==M){if(M)detach();attach(m);}chk();if(bd_&&bd_.style.color!=='rgb(255, 128, 128)')bd_.textContent='3D: зум '+M.getZoom()+(M.getZoom()<7?' (приблизьте до 7)':' · городов '+cities.length);
  var s=era()+'|'+G.player+'|'+(G.turn||0)+'|'+wars().join(',')+'|'+JSON.stringify((G.mapMarkers||[]).filter(function(x){return x&&(x.type==='unit'||x.type==='battle');}).map(function(x){return[x.type,x.target,x.toward,x.lat,x.lng,x.count,x.color,x.turn,x.label];}))+'|'+JSON.stringify((G.gov&&G.gov.x&&G.gov.x.ar||[]).map(function(x){return[x.n,x.f,x.order,x.target,x.progress];}))+'|'+JSON.stringify((G.gov&&G.gov.plans||[]).map(function(x){return[x.id,x.type,x.target,x.arm,x.progress,x.geo||null];}))+'|'+JSON.stringify((G.armyx&&G.armyx.u||[]).map(function(x){return[x.id,x.p,x.l,x.t,x.m];}));
  if(s!==sig&&cities.length){sig=s;build();}}catch(e){bad(e);}},700);
-window.VESTARA3D={_mk:mkCity,_route:mkRoute,_sty:styleOf,rebuild:function(){sig='';}};
+window.VESTARA3D={_mk:mkCity,_route:mkRoute,_sty:styleOf,_unit:mkUnit,_formation:formation,_plane:mkPlane,_train:mkTrain,_street:mkStreetVehicle,_streetTypes:streetTypes,rebuild:function(){sig='';}};
 })();
