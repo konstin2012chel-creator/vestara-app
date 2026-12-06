@@ -8145,7 +8145,8 @@ function mapMarkersInstructions(){
     '- {"type":"capital","target":"<страна>","label":"<что>"}\n' +
     '- {"type":"note","target":"<страна>","label":"<короткий текст>"}\n' +
     'ПРАВИЛА: ОБЯЗАТЕЛЬНО возвращай метки для военных действий. map_markers: [] если их нет.\n' +
-    'ВАЖНО: Если бой или событие привязано к конкретному городу, ОБЯЗАТЕЛЬНО укажи название города в поле "label" (например, "Битва за Варшаву", "Оборона Парижа"). Это позволит точно разместить метку на карте!\n' +
+    'ВАЖНО: Если известны точные координаты позиции или боя, укажи оба поля lat и lng. Если координат нет, укажи название конкретного города в label и корректный offset относительно target (north/south/east/west), когда это возможно. count — примерное число отображаемых элементов.\n' +
+    'Если бой или событие привязано к конкретному городу, ОБЯЗАТЕЛЬНО укажи его название в label (например, «Битва за Варшаву», «Оборона Парижа»).\n' +
     '\n### TERRITORY (захват территорий)\n' +
     'В поле `territory` верни массив объектов для изменения контроля над конкретными СТРАНАМИ.\n' +
     'Пример: если Германия аннексирует Бельгию:\n' +
@@ -16072,6 +16073,13 @@ function validateAIResponse(res, opts){
         if (MARKER_TYPES.indexOf(m.type) < 0){ warnings.push('map_markers: неизвестный тип «' + clip(m.type, 20) + '»'); return; }
         var o = { type: m.type };
         ['target','toward','label','color','icon'].forEach(function(f){ if (typeof m[f] === 'string') o[f] = clip(m[f], MAX.short); });
+        if (m.offset === 'north' || m.offset === 'south' || m.offset === 'east' || m.offset === 'west') o.offset = m.offset;
+        if (m.lat != null || m.lng != null){
+          var ml = Number(m.lat), mn = Number(m.lng);
+          if (isFinite(ml) && isFinite(mn) && ml >= -90 && ml <= 90 && mn >= -180 && mn <= 180){ o.lat = ml; o.lng = mn; }
+          else warnings.push('map_markers[' + i + ']: некорректные координаты отброшены');
+        }
+        if (m.count != null){ var mc = Number(m.count); if (isFinite(mc)) o.count = Math.max(1, Math.min(30, Math.round(mc))); }
         if (typeof m.expires === 'number' && isFinite(m.expires)) o.expires = Math.max(1, Math.min(30, Math.round(m.expires)));
         clean.map_markers.push(o);
       });
