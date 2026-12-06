@@ -662,10 +662,36 @@ function mkVehicle(c,e,kind){
  [-1,1].forEach(function(s){ell(g,.16,.11,.13,0xd9d5a5,1.86,s*.60,1.02);bx(g,.12,.08,.07,c,-.25,s*1.28,1.30);});
  g.userData.kind=kind;return g;
 }
+function mkArmouredCar1914(c){
+ /* Ранняя бронемашина на автомобильном шасси — не танк: высокая рубленая бронекабина,
+    открытые колёса со спицами, радиатор и лёгкий пулемёт. */
+ var g=new T.Group(),body=0x59614e,dark=0x252a28,metal=0x777b70;
+ bx(g,4.05,1.78,.42,dark,-.05,0,.62);
+ bx(g,2.15,1.72,.62,body,-.78,0,.92);
+ bx(g,1.72,1.62,1.05,body,.78,0,1.20);
+ bx(g,1.35,1.42,.78,body,.86,0,1.78);
+ bx(g,.10,1.30,.72,0x263b43,.28,0,1.90);
+ bx(g,.10,1.10,.08,metal,-.02,0,2.32);
+ /* плоская крыша с командирской площадкой, но без башни танка */
+ bx(g,1.30,1.48,.12,0x424a3f,.78,0,2.21);
+ cy(g,.36,.15,0x303832,.55,0,2.31);
+ rod(g,[.72,0,2.34],[1.68,0,2.52],.045,.035,0x363b38,8);
+ bx(g,.12,.08,.08,c,.02,-.88,1.14);bx(g,.12,.08,.08,c,.02,.88,1.14);
+ roadWheels(g,[-1.28,1.24],.96,.55,.43,0x292923,0x8e7950,12);
+ /* капотные жалюзи, крылья, фары, боковые бронелисты и заклёпки */
+ for(var i=0;i<6;i++)bx(g,.035,.92,.035,0x343936,-1.76+i*.13,0,1.05);
+ [-1,1].forEach(function(side){
+  bx(g,2.65,.08,.12,0x424a3f,-.05,side*.95,1.34);
+  for(var j=0;j<5;j++)ell(g,.045,.045,.045,metal,-.05+j*.36,side*.91,1.61);
+  ell(g,.14,.14,.14,0xe1d6a5,1.88,side*.58,1.02);
+  ell(g,.10,.10,.10,0x7d2220,-1.95,side*.56,.86);
+ });
+ g.userData.kind='armoured-car';g.userData.vehicleType='armouredCar1914';g.userData.era=1;return g;
+}
 function mkUnit(k,c,e){
  if(k==='inf')return mkSoldier(c,e,0);
- if(k==='tank')return mkTank(c,e);
- if(k==='cav'&&e===1)return mkHorse(c,e);
+ if(k==='tank')return e===1?mkArmouredCar1914(c):mkTank(c,e);
+ if(k==='cav'&&e<=2)return mkHorse(c,e);
  if(k==='art')return mkArtillery(c,e);
  if(k==='truck')return mkVehicle(c,e,'truck');
  if(k==='apc'||k==='ifv')return mkVehicle(c,e,'apc');
@@ -680,7 +706,7 @@ function formation(c,e,idx,army){
  /* Состав из дерева армии имеет приоритет, но не выводит на карту десятки одинаковых фигур. */
  try{
   var tree=G.armyx&&G.armyx.u||[],root=tree.filter(function(u){return u&&u.l===4&&u.p===null;})[idx],tot={inf:0,arm:0,art:0,cav:0},walk=function(id){tree.filter(function(u){return u.p===id;}).forEach(function(u){var kids=tree.some(function(v){return v.p===u.id;});if(kids)walk(u.id);else if(tot[u.t]!==undefined)tot[u.t]+=Math.max(1,Number(u.m)||1);});};
-  if(root){Object.keys(tot).forEach(function(k){tot[k]=0;});walk(root.id);var sum=tot.inf+tot.arm+tot.art+tot.cav;if(sum>0){mix.inf=tot.inf?Math.max(2,Math.round(7*tot.inf/sum)):0;mix.tank=e>=2&&tot.arm?Math.max(1,Math.round(3*tot.arm/sum)):0;mix.art=tot.art?Math.max(1,Math.round(2*tot.art/sum)):0;mix.cav=e===1&&tot.cav?Math.max(1,Math.round(2*tot.cav/sum)):0;}}
+  if(root){Object.keys(tot).forEach(function(k){tot[k]=0;});walk(root.id);var sum=tot.inf+tot.arm+tot.art+tot.cav;if(sum>0){mix.inf=tot.inf?Math.max(2,Math.round(7*tot.inf/sum)):0;mix.tank=e>=2&&tot.arm?Math.max(1,Math.round(3*tot.arm/sum)):0;mix.art=tot.art?Math.max(1,Math.round(2*tot.art/sum)):0;mix.cav=e<=2&&tot.cav?Math.max(1,Math.round(2*tot.cav/sum)):0;}}
  }catch(ignore){}
  var pts=[[-3.4,-2.3],[-1.8,-2.3],[-.2,-2.3],[1.4,-2.3],[3,-2.3],[-2.6,2.2],[-.7,2.2],[1.2,2.2],[3.1,2.2]],n=0;
  function put(k){var u=mkUnit(k,c,e),p=pts[n%pts.length];u.position.set(p[0],p[1],0);u.rotation.z=0;g.add(u);n++;}
@@ -748,7 +774,7 @@ function unitMarkerGroup(W,e){
  return g;
 }
 function combatPoints(){return WP.filter(function(W){return!W.marker||W.marker.type==='battle';});}
-function build(){var e=era();clear(PL);clear(TR);clear(WR);clear(AR);clear(DR);clear(ST);clear(FX);if(rails){sc.remove(rails);rails=null;}
+function build(){var e=era();clear(PL);clear(TR);clear(WR);clear(AR);clear(DR);clear(ST);clear(FX);if(rails){sc.remove(rails);if(rails.geometry)rails.geometry.dispose();if(rails.material)rails.material.dispose();rails=null;}
  WP=warPts();var fronts=combatPoints(),w=fronts.length>0,i,civ=e===1?2:e===2?5:e===3?4:10;
  var pc=[0x6b7a8f,0x8a6a4a,0xb03a3a,0x3a6aa0];
  for(i=0;i<civ&&cities.length;i++){var g=mkPlane(e,e===4?'c':'a',e===1?pc[i%4]:e===4?0xf2f2f2:[0x9aa6b3,0xcfd5da,0x8f9a6a][i%3]),p={g:g,k:1,a:null,b:null,t:Math.random(),v:R(1.6,2.6),c:1};pick(p);addP(p);}
@@ -819,7 +845,7 @@ function draw(ts){var dt=Math.min(.1,(ts-t0)/1000||0);t0=ts;if(!M||!window.G||!G
 
 /* ---------- жизненный цикл ---------- */
 function load(){cities=[];try{Object.keys(CITIES_DATA).forEach(function(cn){CITIES_DATA[cn].forEach(function(c){cities.push({n:c.name,lat:c.lat,lng:c.lng,cap:!!c.capital,cn:cn});});});}catch(e){}}
-function detach(){if(raf)cancelAnimationFrame(raf);raf=0;if(cv&&cv.parentNode)cv.parentNode.removeChild(cv);try{rd&&rd.dispose();}catch(e){}M=null;rd=null;C={};PL=[];TR=[];WR=[];AR=[];DR=[];ST=[];FX=[];rails=null;sig='';cw=ch=0;}
+function detach(){if(raf)cancelAnimationFrame(raf);raf=0;if(cv&&cv.parentNode)cv.parentNode.removeChild(cv);try{rd&&rd.dispose();}catch(e){}if(rails){try{rails.geometry&&rails.geometry.dispose();rails.material&&rails.material.dispose();}catch(e){}}M=null;rd=null;C={};PL=[];TR=[];WR=[];AR=[];DR=[];ST=[];FX=[];rails=null;sig='';cw=ch=0;}
 function attach(m){M=m;cv=document.createElement('canvas');cv.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;z-index:450;pointer-events:none;display:none';m.getContainer().appendChild(cv);bd_=document.createElement('div');bd_.style.cssText='position:absolute;left:8px;bottom:8px;z-index:460;font:10px system-ui;color:#9fd;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:4px;pointer-events:none';bd_.textContent='3D: ожидание';m.getContainer().appendChild(bd_);
  rd=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true});rd.setPixelRatio(Math.min(2,window.devicePixelRatio||1));rd.setClearColor(0,0);
  sc=new T.Scene();cam=new T.OrthographicCamera(-1,1,1,-1,1,9000);sc.add(new T.HemisphereLight(0xdfe8ff,0x4a4a40,.95));var dl=new T.DirectionalLight(0xfff2d8,.7);dl.position.set(-.5,-.4,.8);sc.add(dl);

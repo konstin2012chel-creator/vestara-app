@@ -54,6 +54,30 @@ for (const era of [1, 2, 3, 4]) {
 }
 test('1914: кавалерия с лошадью и всадником', () => inspect(context.VESTARA3D._unit('cav', 0x53789a, 1), 45, 'cavalry'));
 test('2024: бронетранспортёр', () => inspect(context.VESTARA3D._unit('apc', 0x53789a, 4), 18, 'apc'));
+test('1914: вместо несуществующего танка показывается ранний бронеавтомобиль', () => {
+  const model = context.VESTARA3D._unit('tank', 0x53789a, 1);
+  if (model.userData.kind !== 'armoured-car' || model.userData.era !== 1) {
+    throw new Error('для 1914 создана неверная боевая машина');
+  }
+  inspect(model, 28, 'armoured car 1914');
+});
+test('1936: кавалерия представлена конём и всадником', () => {
+  const model = context.VESTARA3D._unit('cav', 0x53789a, 2);
+  if (model.userData.kind !== 'cav') throw new Error('в 1936 кавалерия подменена пехотинцем');
+  inspect(model, 45, 'cavalry 1936');
+});
+test('1914: стандартное армейское формирование не содержит танков', () => {
+  const formation = context.VESTARA3D._formation(0x53789a, 1, 0, { n: '1-я армия' });
+  let tanks = 0;
+  formation.traverse(node => { if (node.userData && node.userData.kind === 'tank') tanks++; });
+  if (tanks) throw new Error('танк появился в составе армии 1914 года');
+});
+test('1936: стандартное армейское формирование содержит кавалерию', () => {
+  const formation = context.VESTARA3D._formation(0x53789a, 2, 0, { n: '1-я армия' });
+  let cavalry = 0;
+  formation.traverse(node => { if (node.userData && node.userData.kind === 'cav') cavalry++; });
+  if (!cavalry) throw new Error('кавалерия 1936 года не отображается');
+});
 
 test('3D слой использует реальные армии Генштаба и планы', () =>
   world.includes('G.gov&&G.gov.x&&Array.isArray(G.gov.x.ar)') &&
@@ -66,5 +90,20 @@ test('3D метки поддерживают точные координаты �
 test('валидатор сохраняет координаты, направление смещения и количество для военных меток', () =>
   html.includes("if (m.offset === 'north'") && html.includes('o.lat = ml; o.lng = mn;') && html.includes('o.count = Math.max(1, Math.min(30, Math.round(mc)))')
 );
+test('изменённый PWA-кэш имеет новую версию', () =>
+  fs.readFileSync(path.join(root, 'sw.js'), 'utf8').includes("const CACHE='vestara-v6';")
+);
+
+test('дерево армии 1936 учитывает кавалерийские подразделения', () => {
+  context.G = { player: 'Тестовая страна', armyx: { u: [
+    { id: 'army-root', l: 4, p: null, n: '1-я армия' },
+    { id: 'cavalry-leaf', l: 0, p: 'army-root', t: 'cav', m: 120 }
+  ] } };
+  const formation = context.VESTARA3D._formation(0x53789a, 2, 0, { n: '1-я армия' });
+  let cavalry = 0;
+  formation.traverse(node => { if (node.userData && node.userData.kind === 'cav') cavalry++; });
+  if (cavalry !== 2) throw new Error('ожидались 2 конные модели из дерева, получено ' + cavalry);
+  context.G = null;
+});
 
 process.exit(failed ? 1 : 0);
