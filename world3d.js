@@ -266,7 +266,7 @@ function build(){var e=era();clear(PL);clear(TR);clear(WR);clear(DR);clear(ST);c
   if(!o.length)return;var m=mkRoute(a,o[0][0],hs(a.n+o[0][0].n));RT.push(m);
   [1,2].forEach(function(n){if(!o[n]||o[n][1]>18)return;var jp=m.pts[Math.floor(m.pts.length*(n===1?.4:.7))];RT.push(mkRoute(o[n][0],{lat:jp[0],lng:jp[1],n:'j'+n},hs(o[n][0].n)));});});
  var tot=0;RT.forEach(function(R){R.off=tot;tot+=R.pts.length-1;});
- RT.forEach(function(R){var cnt=R.len>5?2:1;for(var q=0;q<cnt;q++){var tg=mkTrain(e,ownCol(R.a));sc.add(tg);TR.push({g:tg,R:R,s:Math.random()*R.len,dir:q?-1:1,v:e===4?1.3:.7});}});
+ RT.forEach(function(R){var cnt=R.len>5?2:1;for(var q=0;q<cnt;q++){var tg=mkTrain(e,ownCol(R.a));sc.add(tg);TR.push({g:tg,R:R,s:Math.random()*R.len,dir:q?-1:1,v:e===4?.45:.25});}});
  if(tot){var geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(new Float32Array(tot*6),3));rails=new T.LineSegments(geo,new T.LineBasicMaterial({color:0x2a2420}));rails.frustumCulled=false;sc.add(rails);}
  WP.forEach(function(W){var g=new T.Group(),r=rg(hs(W.n)),sd=[[W.pc,-1],[W.ec,1]],j;
   sd.forEach(function(s){for(j=0;j<9;j++){var k=j<5?'inf':e===1?(j<7?'cav':'art'):(j<8?'tank':'art'),u=mkUnit(k,s[0],e);u.position.set(s[1]*(8+r()*9),(r()-.5)*22,0);u.rotation.z=s[1]>0?Math.PI:0;g.add(u);}});
@@ -293,7 +293,7 @@ function draw(ts){var dt=Math.min(.1,(ts-t0)/1000||0);t0=ts;if(!M||!window.G||!G
   if(!on){if(g)g.visible=false;continue;}
   if(!g||g.userData.era!==e||g.userData.lod!==lod){if(bb<=0){if(!g)continue;}else{bb--;if(g)freeCity(g);g=C[c.n]=mkCity(c,e,lod);g.userData.era=e;g.userData.t=G.turn;g.userData.lod=lod;sc.add(g);}}
   g.visible=true;put(g,c.lat,c.lng,k,0);var cs=g.userData.cars,ph=g.userData.paths;for(var j=0;j<cs.length;j++){var q=cs[j],u=q.u;q.visible=z>=9;if(!q.visible)continue;u.s+=u.v*dt;if(u.s>u.L)u.s=-u.L;if(u.s<-u.L)u.s=u.L;
-  var pa=ph[u.p],A=pa[0],o=pa[1];q.position.set(Math.cos(A)*u.s-Math.sin(A)*o,Math.sin(A)*u.s+Math.cos(A)*o,.25);q.rotation.z=A+(u.v<0?3.1416:0);q.scale.setScalar(Math.min(8,Math.max(.8,k*.9))/k);}}
+  var pa=ph[u.p],A=pa[0],o=pa[1];q.position.set(Math.cos(A)*u.s-Math.sin(A)*o,Math.sin(A)*u.s+Math.cos(A)*o,.25);q.rotation.z=A+(u.v<0?3.1416:0);q.scale.setScalar(Math.min(18,Math.max(3,k*6))/k);}}
  /* поезда */
  var arr=rails&&rails.geometry.attributes.position.array,bd2=M.getBounds();
  RT.forEach(function(R){var on=z>=7&&!(R.bb[2]<bd2.getSouth()||R.bb[0]>bd2.getNorth()||R.bb[3]<bd2.getWest()||R.bb[1]>bd2.getEast()),n=R.pts.length-1,o=R.off*6,q;R.on=on;
