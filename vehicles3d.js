@@ -69,125 +69,160 @@ function mesh(geo){
   return g;
 }
 
-/* ---------- машины (1925+) ---------- */
-function car(c){return mesh(model('car'+c,function(L){
-  bake(L,body(2.3,1.05,.3,.5),c,0,0,.2);
-  bake(L,body(1.25,.92,.3,.42),0x9fb6c8,-.12,0,.66);
-  var w=cyl(.22,.2);
-  [[.8,.55],[.8,-.55],[-.8,.55],[-.8,-.55]].forEach(function(p){
-    bake(L,w,0x1b1b1b,p[0],p[1],.22);
+/* ---------- колёса и винты: отдельные меши, чтобы крутились ---------- */
+var WG={},WM={};
+function wmat(c){return WM[c]||(WM[c]=new T.MeshLambertMaterial({color:c}));}
+function wheels(g,list,r,th,c){
+  var k='w'+r+'_'+th,geo=WG[k]||(WG[k]=cyl(r,th)),out=[];
+  list.forEach(function(p){
+    var m=new T.Mesh(geo,wmat(c||0x1b1b1b));
+    m.position.set(p[0],p[1],p[2]);
+    g.add(m);out.push(m);
   });
-}));}
+  return out;
+}
+
+/* ---------- машины (1925+) ---------- */
+function car(c){
+  var g=mesh(model('car'+c,function(L){
+    bake(L,body(2.3,1.05,.3,.5),c,0,0,.2);
+    bake(L,body(1.25,.92,.3,.42),0x9fb6c8,-.12,0,.66);
+  }));
+  g.userData.wh=wheels(g,[[.8,.55,.22],[.8,-.55,.22],[-.8,.55,.22],[-.8,-.55,.22]],.22,.2);
+  return g;
+}
 
 /* ---------- конные повозки (1914) ---------- */
-function cart(c){return mesh(model('cart'+c,function(L){
-  bake(L,body(1.9,1.1,.15,.22),0x7a5233,-.35,0,.5);
-  bake(L,body(1.8,1.0,.25,.45),c,-.4,0,.72);
-  var wh=cyl(.5,.14);
-  [.62,-.62].forEach(function(y){bake(L,wh,0x3a2a1a,-.4,y,.5);});
-  bake(L,ball(.5),0x6b4a2b,1.2,0,.8,0,0,0,1.3,.6,.7);
-  bake(L,ball(.18),0x6b4a2b,1.8,0,1.05);
-  var lg=cyl(.05,.55);
-  [[.9,.2],[.9,-.2],[1.5,.2],[1.5,-.2]].forEach(function(p){bake(L,lg,0x3a2a1a,p[0],p[1],.275,HALF);});
-}));}
+function cart(c){
+  var g=mesh(model('cart'+c,function(L){
+    bake(L,body(1.9,1.1,.15,.22),0x7a5233,-.35,0,.5);
+    bake(L,body(1.8,1.0,.25,.45),c,-.4,0,.72);
+    bake(L,ball(.5),0x6b4a2b,1.2,0,.8,0,0,0,1.3,.6,.7);
+    bake(L,ball(.18),0x6b4a2b,1.8,0,1.05);
+    var lg=cyl(.05,.55);
+    [[.9,.2],[.9,-.2],[1.5,.2],[1.5,-.2]].forEach(function(p){bake(L,lg,0x3a2a1a,p[0],p[1],.275,HALF);});
+  }));
+  g.userData.wh=wheels(g,[[-.4,.62,.5],[-.4,-.62,.5]],.5,.14,0x3a2a1a);
+  return g;
+}
 
 /* ---------- поезда ---------- */
-function train(e,c){return mesh(model('tr'+e+'_'+c,function(L){
-  var wheel=cyl(.3,.22);
-  function bogie(x){
+function trainWheels(e){
+  var P=[];
+  function bog(x){
     [.85,-.85].forEach(function(y){
-      [.8,-.8].forEach(function(dx){bake(L,wheel,0x1b1b1b,x+dx,y,.3);});
+      [.8,-.8].forEach(function(dx){P.push([x+dx,y,.3]);});
     });
   }
   if(e<4){
-    /* паровоз с котлом, трубой и кабиной, затем вагоны */
-    bake(L,body(4.2,1.9,.45,.9),0x1d1d1d,.2,0,.35);
-    bake(L,cyl(.55,3.2),0x2a2a2a,.6,0,1.4,0,0,HALF);
-    bake(L,cyl(.18,.8),0x111111,2.2,0,2.35,HALF);
-    bake(L,body(1.5,1.9,.3,1.5),0x2a2a2a,-2.0,0,.35);
-    bogie(1.4);bogie(-1.0);
-    for(var i=1;i<=3;i++){
-      var wx=-3.9-(i-1)*2.9;
-      bake(L,body(2.5,1.9,.2,.9),i%2?0x7a5233:c,wx,0,.35);
-      bogie(wx-.2);
-    }
+    bog(1.4);bog(-1.0);
+    for(var i=1;i<=3;i++)bog(-3.9-(i-1)*2.9-.2);
   }else{
-    /* современный поезд: белые вагоны с цветной полосой */
-    [0,-8.6,-17.2,-25.8].forEach(function(cx,k){
-      var len=k?8.0:9.0;
-      bake(L,body(len,2.1,.9,1.1),0xf5f5f5,cx,0,.4);
-      bake(L,body(len-.4,.3,.12,.1),c,cx,1.1,1.0,HALF);
-      bake(L,body(len-.4,.3,.12,.1),c,cx,-1.0,1.0,HALF);
-      bogie(cx+2.8);bogie(cx-2.8);
-    });
+    [0,-8.6,-17.2,-25.8].forEach(function(cx){bog(cx+2.8);bog(cx-2.8);});
   }
-}));}
+  return P;
+}
+function train(e,c){
+  var g=mesh(model('tr'+e+'_'+c,function(L){
+    if(e<4){
+      /* паровоз с котлом, трубой, кабиной и вагонами */
+      bake(L,body(4.2,1.9,.45,.9),0x1d1d1d,.2,0,.35);
+      bake(L,cyl(.55,3.2),0x2a2a2a,.6,0,1.4,0,0,HALF);
+      bake(L,cyl(.18,.8),0x111111,2.2,0,2.35,HALF);
+      bake(L,body(1.5,1.9,.3,1.5),0x2a2a2a,-2.0,0,.35);
+      for(var i=1;i<=3;i++){
+        var wx=-3.9-(i-1)*2.9;
+        bake(L,body(2.5,1.9,.2,.9),i%2?0x7a5233:c,wx,0,.35);
+      }
+    }else{
+      /* современный поезд: белые вагоны с цветной полосой */
+      [0,-8.6,-17.2,-25.8].forEach(function(cx,k){
+        var len=k?8.0:9.0;
+        bake(L,body(len,2.1,.9,1.1),0xf5f5f5,cx,0,.4);
+        bake(L,body(len-.4,.3,.12,.1),c,cx,1.1,1.0,HALF);
+        bake(L,body(len-.4,.3,.12,.1),c,cx,-1.0,1.0,HALF);
+      });
+    }
+  }));
+  g.userData.wh=wheels(g,trainWheels(e),.3,.22);
+  return g;
+}
 
 /* ---------- самолёты ---------- */
-function plane(e,kind,c){return mesh(model('pl'+e+kind+c,function(L){
-  var big=kind==='c';
-  if(e===1){
-    /* биплан 1914 */
-    bake(L,cyl(.55,6.6),c,0,0,.6,0,0,HALF);
-    bake(L,cone(.55,.9),c,3.75,0,.6,0,0,-HALF);
-    bake(L,body(1.8,10,.25,.25),0xd9cfae,.5,0,.2);
-    bake(L,body(1.8,10,.25,.25),0xd9cfae,.5,0,1.9);
-    bake(L,body(1.0,4,.2,.2),c,-3.3,0,.4);
-  }else if(e<4){
-    /* самолёт 1925–1990: бомбардировщик или истребитель */
-    var span=kind==='b'?16:11;
-    bake(L,cyl(.5,8),c,0,0,.6,0,0,HALF);
-    bake(L,cone(.5,.8),c,4.4,0,.6,0,0,-HALF);
-    bake(L,body(2.6,span,.35,.3),c,.5,0,.4);
-    bake(L,body(1.2,5,.25,.25),c,-3.6,0,.5);
-    bake(L,body(1.4,2.2,.15,.2),c,-3.4,0,1.5,HALF);
-    if(kind==='b'){
-      bake(L,cyl(.45,1.4),0x333333,.5,4,.3,0,0,HALF);
-      bake(L,cyl(.45,1.4),0x333333,.5,-4,.3,0,0,HALF);
+function plane(e,kind,c){
+  var g=mesh(model('pl'+e+kind+c,function(L){
+    var big=kind==='c';
+    if(e===1){
+      bake(L,cyl(.55,6.6),c,0,0,.6,0,0,HALF);
+      bake(L,cone(.55,.9),c,3.75,0,.6,0,0,-HALF);
+      bake(L,body(1.8,10,.25,.25),0xd9cfae,.5,0,.2);
+      bake(L,body(1.8,10,.25,.25),0xd9cfae,.5,0,1.9);
+      bake(L,body(1.0,4,.2,.2),c,-3.3,0,.4);
+    }else if(e<4){
+      var span=kind==='b'?16:11;
+      bake(L,cyl(.5,8),c,0,0,.6,0,0,HALF);
+      bake(L,cone(.5,.8),c,4.4,0,.6,0,0,-HALF);
+      bake(L,body(2.6,span,.35,.3),c,.5,0,.4);
+      bake(L,body(1.2,5,.25,.25),c,-3.6,0,.5);
+      bake(L,body(1.4,2.2,.15,.2),c,-3.4,0,1.5,HALF);
+      if(kind==='b'){
+        bake(L,cyl(.45,1.4),0x333333,.5,4,.3,0,0,HALF);
+        bake(L,cyl(.45,1.4),0x333333,.5,-4,.3,0,0,HALF);
+      }
+    }else{
+      var len=big?14:9,r=big?.7:.55,sp=big?8:6,cc=big?0xf2f2f2:c,wy=big?3.8:3;
+      bake(L,cyl(r,len),cc,0,0,.6,0,0,HALF);
+      bake(L,cone(r,1.2),cc,len/2+.6,0,.6,0,0,-HALF);
+      bake(L,body(3.2,sp,.25,.25),cc,-.5,wy,.3,0,0,.6);
+      bake(L,body(3.2,sp,.25,.25),cc,-.5,-wy,.3,0,0,-.6);
+      bake(L,body(1.6,4,.2,.2),cc,-len/2+1,0,.5);
+      bake(L,body(1.6,2.2,.2,.25),big?0x3366cc:cc,-len/2+1,0,1.6,HALF);
     }
-  }else{
-    /* реактивный самолёт 1945–2024 с стреловидными крыльями */
-    var len=big?14:9,r=big?.7:.55,sp=big?8:6,cc=big?0xf2f2f2:c,wy=big?3.8:3;
-    bake(L,cyl(r,len),cc,0,0,.6,0,0,HALF);
-    bake(L,cone(r,1.2),cc,len/2+.6,0,.6,0,0,-HALF);
-    bake(L,body(3.2,sp,.25,.25),cc,-.5,wy,.3,0,0,.6);
-    bake(L,body(3.2,sp,.25,.25),cc,-.5,-wy,.3,0,0,-.6);
-    bake(L,body(1.6,4,.2,.2),cc,-len/2+1,0,.5);
-    bake(L,body(1.6,2.2,.2,.25),big?0x3366cc:cc,-len/2+1,0,1.6,HALF);
+  }));
+  if(e<4){
+    /* двухлопастный винт в носу: вращается в анимации */
+    var pk='blade',bg=WG[pk]||(WG[pk]=body(.12,2.4,.05,.06));
+    var bl=new T.Mesh(bg,wmat(0x222222));
+    bl.position.set(e===1?3.35:4.85,0,.6);
+    g.add(bl);
+    g.userData.pr=bl;
   }
-}));}
+  return g;
+}
 
 /* ---------- сухопутные войска ---------- */
-function unit(k,c,e){return mesh(model('u'+k+'_'+c+'_'+e,function(L){
-  if(k==='inf'){
-    /* пехотинец: туловище, голова, винтовка */
-    bake(L,cyl(.5,1.4),c,0,0,.7,HALF);
-    bake(L,ball(.45),0xe8c39e,0,0,1.8);
-    bake(L,body(1.4,.18,.1,.12),0x222222,.6,.3,1.0);
-  }else if(k==='tank'){
-    var hw=e===4?5:4.4;
-    bake(L,body(hw,2.8,.5,.9),c,0,0,.3);
-    bake(L,body(2.2,1.9,.45,.6),c,-.2,0,1.2);
-    bake(L,cyl(.13,2.4),0x222222,1.9,0,1.5,0,0,HALF);
-    bake(L,body(hw-.4,.55,.25,.7),0x1a1a1a,0,1.5,0);
-    bake(L,body(hw-.4,.55,.25,.7),0x1a1a1a,0,-1.5,0);
-  }else if(k==='cav'){
-    /* конный кавалерист */
-    bake(L,ball(.5),0x6b4a2b,0,0,.9,0,0,0,1.5,.6,.9);
-    bake(L,ball(.22),0x6b4a2b,1.2,0,1.3);
-    [[.8,.25],[.8,-.25],[-.8,.25],[-.8,-.25]].forEach(function(p){
-      bake(L,cyl(.08,.6),0x3a2a1a,p[0],p[1],.3,HALF);
-    });
-    bake(L,cyl(.35,1.0),c,-.1,0,1.8,HALF);
-    bake(L,ball(.2),0xe8c39e,-.1,0,2.5);
-  }else{
-    /* артиллерия: лафет, колёса, ствол */
-    bake(L,cyl(.5,.2),0x2a2a2a,-.4,.8,.5);
-    bake(L,cyl(.5,.2),0x2a2a2a,-.4,-.8,.5);
-    bake(L,body(2.2,1.6,.2,.3),0x4a4f55,-.4,0,.35);
-    bake(L,cyl(.16,3.0),0x3a3a3a,.9,0,1.0,0,0,HALF);
-  }
-}));}
+function unit(k,c,e){
+  var g=mesh(model('u'+k+'_'+c+'_'+e,function(L){
+    if(k==='inf'){
+      /* пехотинец: туловище, голова, винтовка */
+      bake(L,cyl(.5,1.4),c,0,0,.7,HALF);
+      bake(L,ball(.45),0xe8c39e,0,0,1.8);
+      bake(L,body(1.4,.18,.1,.12),0x222222,.6,.3,1.0);
+    }else if(k==='tank'){
+      var hw=e===4?5:4.4;
+      bake(L,body(hw,2.8,.5,.9),c,0,0,.3);
+      bake(L,body(2.2,1.9,.45,.6),c,-.2,0,1.2);
+      bake(L,cyl(.13,2.4),0x222222,1.9,0,1.5,0,0,HALF);
+      bake(L,body(hw-.4,.55,.25,.7),0x1a1a1a,0,1.5,0);
+      bake(L,body(hw-.4,.55,.25,.7),0x1a1a1a,0,-1.5,0);
+    }else if(k==='cav'){
+      /* конный кавалерист */
+      bake(L,ball(.5),0x6b4a2b,0,0,.9,0,0,0,1.5,.6,.9);
+      bake(L,ball(.22),0x6b4a2b,1.2,0,1.3);
+      [[.8,.25],[.8,-.25],[-.8,.25],[-.8,-.25]].forEach(function(p){
+        bake(L,cyl(.08,.6),0x3a2a1a,p[0],p[1],.3,HALF);
+      });
+      bake(L,cyl(.35,1.0),c,-.1,0,1.8,HALF);
+      bake(L,ball(.2),0xe8c39e,-.1,0,2.5);
+    }else{
+      /* артиллерия: лафет и ствол */
+      bake(L,body(2.2,1.6,.2,.3),0x4a4f55,-.4,0,.35);
+      bake(L,cyl(.16,3.0),0x3a3a3a,.9,0,1.0,0,0,HALF);
+    }
+  }));
+  if(k==='art')g.userData.wh=wheels(g,[[-.4,.8,.5],[-.4,-.8,.5]],.5,.2,0x2a2a2a);
+  return g;
+}
 
 window.V3D={car:car,cart:cart,train:train,plane:plane,unit:unit};
 })();
