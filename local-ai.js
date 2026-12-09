@@ -73,42 +73,85 @@
     return runtimePromise;
   }
 
+  var FALLBACK_ORDER = [
+    'Qwen3-4B-q4f16_1-MLC',
+    'Qwen3-1.7B-q4f16_1-MLC',
+    'Qwen3-0.6B-q4f16_1-MLC'
+  ];
+
+  function isGpuLostError(err) {
+    var message = String(err && (err.message || err) || '');
+    return /device\s+was\s+lost|GPUDeviceLost|device\s+lost|insufficient\s+memory|out\s+of\s+memory|allocation\s+failed|GPU\s+.*lost/i.test(message);
+  }
+
+  async function disposeEngine() {
+    var old = engine;
+    engine = null;
+    loadedModel = '';
+    if (old && typeof old.unload === 'function') {
+      try { await old.unload(); } catch (e) { /* device may already be gone */ }
+    }
+  }
+
+  function nextSmallerModel(modelId) {
+    var index = FALLBACK_ORDER.indexOf(modelId);
+    return index >= 0 && index < FALLBACK_ORDER.length - 1 ? FALLBACK_ORDER[index + 1] : '';
+  }
+
+  function persistModel(modelId) {
+    selectedModel = modelId;
+    try { localStorage.setItem(STORAGE_KEY, modelId); } catch (e) { /* optional preference */ }
+  }
+
   async function load() {
     if (isLoaded()) return engine;
     if (enginePromise) return enginePromise;
 
     enginePromise = (async function () {
       if (!global.navigator || !global.navigator.gpu) {
-        throw new Error('В этом браузере нет WebGPU. Откройте VESTARA в актуальном Chrome или Edge с включённым аппаратным ускорением.');
+        throw new Error('В этом браузере нет WebGPU. Откройте актуальный Chrome или Edge с включённым аппаратным ускорением.');
       }
 
-      setStatus('Проверка графического ускорителя…', 'loading');
-      var adapter = await global.navigator.gpu.requestAdapter();
-      if (!adapter) throw new Error('WebGPU не нашёл совместимый графический ускоритель. Попробуйте Chrome/Edge и проверьте аппаратное ускорение.');
-
-      setStatus('Подключение локального движка ИИ…', 'loading');
       var webllm = await loadRuntime();
-      var exists = webllm.prebuiltAppConfig && webllm.prebuiltAppConfig.model_list &&
-        webllm.prebuiltAppConfig.model_list.some(function (item) { return item.model_id === selectedModel; });
-      if (!exists) throw new Error('Выбранная модель отсутствует в текущей сборке WebLLM: ' + selectedModel);
-
       var modelAtStart = selectedModel;
-      var config = {
-        initProgressCallback: function (progress) {
-          var message = progress && progress.text ? progress.text : 'Загрузка локальной модели…';
-          setStatus(message, 'loading');
-        }
-      };
+      var candidate = modelAtStart;
+      while (candidate) {
+        try {
+          setStatus('Проверка графического ускорителя…', 'loading');
+          var adapter = await global.navigator.gpu.requestAdapter();
+          if (!adapter) throw new Error('WebGPU не нашёл совместимый графический ускоритель.');
 
-      setStatus('Подготовка ' + MODEL_INFO[modelAtStart].title + ' (' + MODEL_INFO[modelAtStart].memory + '). Первый запуск скачает файлы модели.', 'loading');
-      if (engine) {
-        await engine.reload(modelAtStart);
-      } else {
-        engine = await webllm.CreateMLCEngine(modelAtStart, config);
+          var exists = webllm.prebuiltAppConfig && webllm.prebuiltAppConfig.model_list &&
+            webllm.prebuiltAppConfig.model_list.some(function (item) { return item.model_id === candidate; });
+          if (!exists) throw new Error('Выбранная модель отсутствует в текущей сборке WebLLM: ' + candidate);
+
+          await disposeEngine();
+          var config = {
+            initProgressCallback: function (progress) {
+              var message = progress && progress.text ? progress.text : 'Загрузка локальной модели…';
+              setStatus(message, 'loading');
+            }
+          };
+          setStatus('Подготовка ' + MODEL_INFO[candidate].title + ' (' + MODEL_INFO[candidate].memory + '). Первый запуск скачает файлы модели.', 'loading');
+          engine = await webllm.CreateMLCEngine(candidate, config);
+          loadedModel = candidate;
+          if (candidate !== modelAtStart) {
+            persistModel(candidate);
+            setStatus('Исходная модель не поместилась в память GPU. Автоматически выбрана более лёгкая: ' + MODEL_INFO[candidate].title + '.', 'ready');
+          } else {
+            setStatus('Локальный ИИ готов: ' + MODEL_INFO[loadedModel].title + '. Запросы выполняются на этом устройстве.', 'ready');
+          }
+          return engine;
+        } catch (err) {
+          await disposeEngine();
+          var smaller = nextSmallerModel(candidate);
+          if (!isGpuLostError(err) || !smaller) throw err;
+          candidate = smaller;
+          persistModel(candidate);
+          setStatus('Видеопамяти не хватило. Переключаюсь на более лёгкую модель: ' + MODEL_INFO[candidate].title + '…', 'loading');
+        }
       }
-      loadedModel = modelAtStart;
-      setStatus('Локальный ИИ готов: ' + MODEL_INFO[loadedModel].title + '. Запросы выполняются на этом устройстве.', 'ready');
-      return engine;
+      throw new Error('Не удалось подобрать модель для доступной видеопамяти.');
     })();
 
     try {
@@ -123,38 +166,54 @@
   }
 
   async function generate(promptText) {
-    var activeEngine = await load();
-    setStatus('Локальная модель обрабатывает запрос…', 'loading');
-    try {
-      var result = await activeEngine.chat.completions.create({
-        model: selectedModel,
-        messages: [
-          {
-            role: 'system',
-            content: 'Ты — игровой ИИ-движок геополитической стратегии VESTARA. Внимательно выполняй инструкции запроса. Для игровых ходов возвращай только один корректный JSON-объект по заданной схеме, без Markdown, пояснений и текста до или после объекта. Не выдумывай несуществующие страны и не смешивай эпохи. Отвечай по-русски, кроме явно запрошенных английских image_prompt.'
-          },
-          { role: 'user', content: String(promptText || '') }
-        ],
-        temperature: 0.35,
-        top_p: 0.85,
-        max_tokens: 4096,
-        stream: false,
-        extra_body: { enable_thinking: false }
-      });
-      var content = result && result.choices && result.choices[0] && result.choices[0].message
-        ? result.choices[0].message.content : '';
-      if (Array.isArray(content)) content = content.map(function (part) { return part && part.text || ''; }).join('');
-      content = String(content || '').trim();
-      if (!content) throw new Error('Локальная модель вернула пустой ответ. Повторите запрос.');
-      setStatus('Локальный ИИ готов к следующему запросу.', 'ready');
-      return content;
-    } catch (err) {
-      setStatus('Ошибка генерации: ' + (err && err.message ? err.message : String(err)), 'error');
-      throw err;
+    var attempts = 0;
+    while (attempts < FALLBACK_ORDER.length) {
+      var activeEngine = await load();
+      setStatus('Локальная модель обрабатывает запрос…', 'loading');
+      try {
+        var result = await activeEngine.chat.completions.create({
+          model: loadedModel || selectedModel,
+          messages: [
+            {
+              role: 'system',
+              content: 'Ты — игровой ИИ-движок геополитической стратегии VESTARA. Внимательно выполняй инструкции запроса. Для игровых ходов возвращай только один корректный JSON-объект по заданной схеме, без Markdown, пояснений и текста до или после объекта. Не выдумывай несуществующие страны и не смешивай эпохи. Отвечай по-русски, кроме явно запрошенных английских image_prompt.'
+            },
+            { role: 'user', content: String(promptText || '') }
+          ],
+          temperature: 0.35,
+          top_p: 0.85,
+          max_tokens: 4096,
+          stream: false,
+          extra_body: { enable_thinking: false }
+        });
+        var content = result && result.choices && result.choices[0] && result.choices[0].message
+          ? result.choices[0].message.content : '';
+        if (Array.isArray(content)) content = content.map(function (part) { return part && part.text || ''; }).join('');
+        content = String(content || '').trim();
+        if (!content) throw new Error('Локальная модель вернула пустой ответ. Повторите запрос.');
+        setStatus('Локальный ИИ готов к следующему запросу.', 'ready');
+        return content;
+      } catch (err) {
+        if (!isGpuLostError(err)) {
+          setStatus('Ошибка генерации: ' + (err && err.message ? err.message : String(err)), 'error');
+          throw err;
+        }
+        await disposeEngine();
+        var smaller = nextSmallerModel(selectedModel);
+        if (!smaller) {
+          setStatus('Графический ускоритель потерян даже на самой лёгкой модели. Перезагрузите страницу или используйте API.', 'error');
+          throw new Error('WebGPU потерял устройство; доступные локальные модели исчерпаны.');
+        }
+        persistModel(smaller);
+        attempts++;
+        setStatus('GPU потерял устройство. Перезапускаю ИИ на более лёгкой модели: ' + MODEL_INFO[smaller].title + '…', 'loading');
+      }
     }
+    throw new Error('Не удалось восстановить локальный ИИ после сбоя GPU.');
   }
 
   function loadFromSettings() {
+    if (typeof global.noteVESTARALocalAIAccepted === 'function') global.noteVESTARALocalAIAccepted();
     load().then(function () {
       if (typeof global.toast === 'function') global.toast('Локальный ИИ загружен и готов к игре.');
     }).catch(function (err) {

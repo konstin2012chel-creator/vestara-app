@@ -4232,7 +4232,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
       <button id="btn-host" title="Меню хоста" style="display:none" onclick="MP.openHostMenu()">👑</button>
       <button id="btn-tutorial" title="Обучение">📚</button>
       <button id="btn-friends" title="Друзья">👥</button>
-      <button id="btn-settings" title="API">⚙</button>
+      <button id="btn-settings" title="Настройки ИИ">⚙</button>
       <button id="btn-edit" title="Редактор">📝</button>
       <button id="btn-save" title="Сохранить">💾</button>
       <button id="btn-reset" class="danger" title="Заново">↻</button>
@@ -4375,23 +4375,52 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
 </div>
 
 <div id="settingsModal" class="modal hidden">
-  <div class="modal-content" style="max-width:500px">
-    <h2>Настройки API</h2>
-    <p style="font-size:12px;color:var(--dim);margin-bottom:16px">В мультиплеере API нужен <b>только хосту</b>.</p>
-    <label style="display:block;margin-bottom:4px;font-size:12px;color:var(--dim)">API URL</label>
-    <input type="text" id="apiUrl" placeholder="https://api.openai.com/v1/chat/completions" style="width:100%;margin-bottom:12px">
-    <label style="display:block;margin-bottom:4px;font-size:12px;color:var(--dim)">API Key</label>
-    <input type="password" id="apiKey" placeholder="sk-..." style="width:100%;margin-bottom:12px">
-    <label style="display:block;margin-bottom:4px;font-size:12px;color:var(--dim)">Модель</label>
-    <div style="display:flex;gap:8px;margin-bottom:6px">
-      <input type="text" id="apiModel" list="apiModelList" placeholder="gpt-3.5-turbo" style="flex:1;min-width:0">
-      <button type="button" onclick="paxLoadModels()" style="white-space:nowrap">Список моделей</button>
+  <div class="modal-content" style="max-width:560px;max-height:88vh;overflow-y:auto">
+    <h2>Настройки ИИ VESTARA</h2>
+    <p style="font-size:12px;color:var(--dim);margin-bottom:14px">Выберите бесплатную модель на устройстве или подключите собственный API. В мультиплеере ИИ обрабатывается на компьютере хоста.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">
+      <label style="display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:13px">
+        <input type="radio" name="vestaraAIMode" value="local" onchange="setVestaraAIModeUI('local')"> Бесплатная модель
+      </label>
+      <label style="display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:13px">
+        <input type="radio" name="vestaraAIMode" value="api" onchange="setVestaraAIModeUI('api')"> Собственный API
+      </label>
     </div>
-    <datalist id="apiModelList"></datalist>
-    <div id="apiModelStatus" style="font-size:11px;color:var(--dim);min-height:15px;margin-bottom:18px"></div>
-    <div class="btn-row">
-      <button class="danger" onclick="closeSettings()">Отмена</button>
-      <button class="primary" onclick="saveSettings()">✓ Сохранить</button>
+    <section id="localAiSettings">
+      <label for="localAiModel" style="display:block;margin-bottom:6px;font-size:12px;color:var(--dim)">Локальная модель</label>
+      <select id="localAiModel" style="width:100%;margin-bottom:10px">
+        <option value="Qwen3-4B-q4f16_1-MLC">Qwen3 4B — лучшее качество (около 3,4 ГБ видеопамяти)</option>
+        <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B — для менее мощных ПК (около 2,0 ГБ)</option>
+        <option value="Qwen3-0.6B-q4f16_1-MLC">Qwen3 0.6B — самый лёгкий вариант (около 1,4 ГБ)</option>
+      </select>
+      <div id="localAiStatus" role="status" aria-live="polite" style="font-size:12px;line-height:1.5;color:var(--dim);min-height:52px;margin:6px 0 14px">Модель ещё не загружена. Загрузка начнётся при первом запросе к ИИ.</div>
+      <p style="font-size:11px;color:var(--dim);margin-bottom:12px">Нужен актуальный Chrome или Edge с поддержкой WebGPU и интернет для первой загрузки модели. После загрузки файлы кэшируются браузером. Скорость зависит от компьютера.</p>
+      <button class="primary" type="button" onclick="PAXLocalAI.loadFromSettings()">⬇ Загрузить / проверить бесплатную модель</button>
+    </section>
+    <section id="apiAiSettings" hidden>
+      <label for="apiUrl" style="display:block;margin:10px 0 4px;font-size:12px;color:var(--dim)">API URL</label>
+      <input type="url" id="apiUrl" placeholder="https://api.openai.com/v1/chat/completions" autocomplete="url" style="width:100%;margin-bottom:10px">
+      <label for="apiKey" style="display:block;margin-bottom:4px;font-size:12px;color:var(--dim)">API Key</label>
+      <input type="password" id="apiKey" placeholder="Вставьте ключ API" autocomplete="new-password" style="width:100%;margin-bottom:10px">
+      <label for="apiModel" style="display:block;margin-bottom:4px;font-size:12px;color:var(--dim)">Модель</label>
+      <input type="text" id="apiModel" placeholder="gpt-4o-mini" style="width:100%;margin-bottom:10px">
+      <p style="font-size:11px;line-height:1.45;color:var(--dim);margin:4px 0 12px">Поддерживаются OpenAI-совместимые адреса и Anthropic Messages API. У провайдера может быть платная тарификация. Ключ хранится в локальном хранилище этого браузера; не используйте общий компьютер.</p>
+    </section>
+    <div class="btn-row" style="margin-top:16px">
+      <button class="danger" onclick="closeSettings()">Закрыть</button>
+      <button class="primary" type="button" onclick="saveSettings()">✓ Сохранить настройки</button>
+    </div>
+  </div>
+</div>
+
+<div id="aiWelcomeModal" class="modal hidden">
+  <div class="modal-content" style="max-width:460px">
+    <h2>🤖 Бесплатный ИИ для VESTARA</h2>
+    <p style="font-size:13px;line-height:1.55;color:var(--dim);margin-bottom:12px">Перед первым запросом можно загрузить бесплатную модель. Она будет работать прямо на устройстве, без API-ключа и оплаты за запросы. Для первой загрузки потребуется интернет и несколько гигабайт свободного места/видеопамяти.</p>
+    <p style="font-size:12px;line-height:1.5;margin-bottom:16px">Можно согласиться — загрузка начнётся автоматически, а текущий запрос продолжится после неё. Либо отказаться и подключить собственный API.</p>
+    <div class="btn-row" style="flex-wrap:wrap">
+      <button class="danger" type="button" onclick="declineFreeAI()">Отказаться и настроить API</button>
+      <button class="primary" type="button" onclick="acceptFreeAI()">⬇ Загрузить бесплатную модель</button>
     </div>
   </div>
 </div>
@@ -4437,7 +4466,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
   <div class="modal-content" style="max-width:600px">
     <h2>Ручной ввод ответа ИИ</h2>
     <p style="font-size:12px;color:var(--dim);margin-bottom:10px">
-      API не настроен или произошла ошибка. Промпт скопирован в буфер обмена. Отправьте его в ChatGPT/Claude и вставьте ответ ниже.
+      Выбранный ИИ недоступен или произошла ошибка. Запрос скопирован в буфер обмена. Получите ответ в другой модели и вставьте его ниже.
     </p>
     <textarea id="manualAiPrompt" rows="4" readonly style="width:100%;margin-bottom:10px;font-family:monospace;font-size:11px;background:var(--bg);color:var(--dim)"></textarea>
     <textarea id="manualAiResponse" rows="5" placeholder="Вставьте сюда ответ от ИИ..." style="width:100%;font-size:12px"></textarea>
@@ -4464,6 +4493,8 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
 <div id="loading"><div class="spinner"></div><div>ИИ думает...</div></div>
 <div id="toast"></div>
 
+<script src="local-ai.js"></script>
+
 <script>
 var G = null;
 var map = null;
@@ -4473,7 +4504,7 @@ var countryCentroids = {};
 var countryAnchors = {};
 var countryPts = {};
 var CITY_LOOKUP = {};
-var apiConfig = { url:'', key:'', model:'' };
+var apiConfig = { url:'local://webllm', key:'local', model:'Qwen3-4B-q4f16_1-MLC' };
 var selectedMode = 'single';
 var isMultiplayer = false;
 var isHost = false;
@@ -6174,74 +6205,231 @@ function renderMapMarkers(){
   if (btn) btn.classList.toggle('show', G.mapMarkers.length > 0);
 }
 
+var VESTARA_AI_MODE_KEY = 'vestara_ai_mode';
+var VESTARA_AI_FIRST_CHOICE_KEY = 'vestara_ai_first_choice_v1';
+var vestaraAIMode = 'local';
+var vestaraAPIConfig = { url:'', key:'', model:'gpt-4o-mini' };
+var firstAIChoicePromise = null;
+var firstAIChoiceResolver = null;
+var apiSetupFromFirstChoice = false;
+var VESTARA_AI_SYSTEM_PROMPT = 'Ты — игровой ИИ-движок геополитической стратегии VESTARA. Внимательно выполняй инструкции запроса. Для игровых ходов возвращай только один корректный JSON-объект по заданной схеме, без Markdown, пояснений и текста до или после объекта. Не выдумывай несуществующие страны и не смешивай эпохи. Отвечай по-русски, кроме явно запрошенных английских image_prompt.';
+
+function vestaraReadStorage(key){ try { return localStorage.getItem(key); } catch(e){ return null; } }
+function vestaraWriteStorage(key, value){ try { localStorage.setItem(key, value); } catch(e){} }
+function vestaraHasAPI(){ return !!(vestaraAPIConfig && vestaraAPIConfig.url && vestaraAPIConfig.key && vestaraAPIConfig.model); }
+function vestaraSetAIMode(mode, persist){
+  vestaraAIMode = mode === 'api' ? 'api' : 'local';
+  if (persist !== false) vestaraWriteStorage(VESTARA_AI_MODE_KEY, vestaraAIMode);
+  if (vestaraAIMode === 'api') {
+    apiConfig = { url:vestaraAPIConfig.url || '', key:vestaraAPIConfig.key || '', model:vestaraAPIConfig.model || 'gpt-4o-mini' };
+  } else {
+    apiConfig = { url:'local://webllm', key:'local', model:(window.PAXLocalAI ? PAXLocalAI.getModel() : 'Qwen3-4B-q4f16_1-MLC') };
+  }
+  return vestaraAIMode;
+}
+function setVestaraAIModeUI(mode){
+  var localPanel = document.getElementById('localAiSettings');
+  var apiPanel = document.getElementById('apiAiSettings');
+  if (localPanel) localPanel.hidden = mode !== 'local';
+  if (apiPanel) apiPanel.hidden = mode !== 'api';
+}
+window.setVestaraAIModeUI = setVestaraAIModeUI;
+
 function loadApiConfig(){
   try {
-    var saved = localStorage.getItem('paxai_api');
-    if (saved){ try { apiConfig = JSON.parse(saved); } catch(e){} }
-    document.getElementById('apiUrl').value = apiConfig.url || '';
-    document.getElementById('apiKey').value = apiConfig.key || '';
-    document.getElementById('apiModel').value = apiConfig.model || 'gpt-3.5-turbo';
-  } catch(e){}
-}
-window.saveSettings = function(){
-  apiConfig.url = document.getElementById('apiUrl').value.trim();
-  apiConfig.key = document.getElementById('apiKey').value.trim();
-  apiConfig.model = document.getElementById('apiModel').value.trim() || 'gpt-3.5-turbo';
-  try { localStorage.setItem('paxai_api', JSON.stringify(apiConfig)); } catch(e){}
-  closeSettings();
-  toast('Настройки сохранены');
-};
-window.closeSettings = function(){ document.getElementById('settingsModal').classList.add('hidden'); };
+    var saved = vestaraReadStorage('paxai_api');
+    if (saved) {
+      var parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === 'object') {
+        vestaraAPIConfig = {
+          url:String(parsed.url || '').trim(),
+          key:String(parsed.key || '').trim(),
+          model:String(parsed.model || 'gpt-4o-mini').trim()
+        };
+      }
+    }
+  } catch(e) { console.warn('[VESTARA API settings]', e); }
 
-async function fetchAIResponse(promptText){
-  if (!apiConfig.url || !apiConfig.key) throw new Error('API не настроен (укажите адрес и ключ в настройках)');
-  var url = String(apiConfig.url).trim().replace(/\/+$/, '');
-  var anth = /anthropic\.com/i.test(url) || /\/messages$/i.test(url);
-  if (anth){ if (!/\/messages$/i.test(url)) url += '/v1/messages'; }
-  else if (!/\/(chat\/completions|completions)$/i.test(url)){
+  var modeSaved = vestaraReadStorage(VESTARA_AI_MODE_KEY);
+  if (modeSaved === 'local' || modeSaved === 'api') vestaraAIMode = modeSaved;
+  else vestaraAIMode = vestaraHasAPI() ? 'api' : 'local';
+
+  var urlInput = document.getElementById('apiUrl');
+  var keyInput = document.getElementById('apiKey');
+  var modelInput = document.getElementById('apiModel');
+  if (urlInput) urlInput.value = vestaraAPIConfig.url;
+  if (keyInput) keyInput.value = vestaraAPIConfig.key;
+  if (modelInput) modelInput.value = vestaraAPIConfig.model;
+  try { if (window.PAXLocalAI) PAXLocalAI.initSettings(); } catch(e) { console.warn('[VESTARA local AI settings]', e); }
+  var modeRadio = document.querySelector('input[name="vestaraAIMode"][value="' + vestaraAIMode + '"]');
+  if (modeRadio) modeRadio.checked = true;
+  setVestaraAIModeUI(vestaraAIMode);
+  vestaraSetAIMode(vestaraAIMode, false);
+}
+
+function finishFirstAIChoice(mode){
+  var resolve = firstAIChoiceResolver;
+  firstAIChoiceResolver = null;
+  firstAIChoicePromise = null;
+  apiSetupFromFirstChoice = false;
+  if (resolve) resolve(mode || 'cancel');
+}
+function ensureFirstAIChoice(){
+  if (vestaraReadStorage(VESTARA_AI_FIRST_CHOICE_KEY) === '1') return Promise.resolve(vestaraAIMode);
+  if (firstAIChoicePromise) return firstAIChoicePromise;
+  firstAIChoicePromise = new Promise(function(resolve){
+    firstAIChoiceResolver = resolve;
+    var modal = document.getElementById('aiWelcomeModal');
+    if (modal) modal.classList.remove('hidden');
+    else finishFirstAIChoice(vestaraAIMode);
+  });
+  return firstAIChoicePromise;
+}
+window.acceptFreeAI = function(){
+  vestaraWriteStorage(VESTARA_AI_FIRST_CHOICE_KEY, '1');
+  vestaraSetAIMode('local');
+  var modal = document.getElementById('aiWelcomeModal');
+  if (modal) modal.classList.add('hidden');
+  finishFirstAIChoice('local');
+};
+window.noteVESTARALocalAIAccepted = function(){
+  vestaraWriteStorage(VESTARA_AI_FIRST_CHOICE_KEY, '1');
+  vestaraSetAIMode('local');
+  var modal = document.getElementById('aiWelcomeModal');
+  if (modal) modal.classList.add('hidden');
+  if (firstAIChoiceResolver) finishFirstAIChoice('local');
+};
+window.declineFreeAI = function(){
+  vestaraWriteStorage(VESTARA_AI_FIRST_CHOICE_KEY, '1');
+  vestaraSetAIMode('api');
+  var modal = document.getElementById('aiWelcomeModal');
+  if (modal) modal.classList.add('hidden');
+  if (vestaraHasAPI()) {
+    finishFirstAIChoice('api');
+    return;
+  }
+  apiSetupFromFirstChoice = true;
+  var apiRadio = document.querySelector('input[name="vestaraAIMode"][value="api"]');
+  if (apiRadio) apiRadio.checked = true;
+  setVestaraAIModeUI('api');
+  var settings = document.getElementById('settingsModal');
+  if (settings) settings.classList.remove('hidden');
+};
+
+window.saveSettings = function(){
+  try {
+    var modeRadio = document.querySelector('input[name="vestaraAIMode"]:checked');
+    var mode = modeRadio ? modeRadio.value : vestaraAIMode;
+    var select = document.getElementById('localAiModel');
+    if (select && window.PAXLocalAI) PAXLocalAI.setModel(select.value);
+
+    var urlInput = document.getElementById('apiUrl');
+    var keyInput = document.getElementById('apiKey');
+    var modelInput = document.getElementById('apiModel');
+    var nextAPI = {
+      url: urlInput ? urlInput.value.trim() : vestaraAPIConfig.url,
+      key: keyInput ? keyInput.value.trim() : vestaraAPIConfig.key,
+      model: modelInput ? modelInput.value.trim() : vestaraAPIConfig.model
+    };
+    if (mode === 'api') {
+      if (!nextAPI.url || !nextAPI.key || !nextAPI.model) throw new Error('Для режима API укажите адрес, ключ и модель.');
+      if (!/^https?:\/\//i.test(nextAPI.url)) throw new Error('API URL должен начинаться с http:// или https://.');
+    }
+    vestaraAPIConfig = nextAPI;
+    vestaraWriteStorage('paxai_api', JSON.stringify(vestaraAPIConfig));
+    vestaraSetAIMode(mode);
+    closeSettings(true);
+    toast(mode === 'api' ? 'Настройки собственного API сохранены' : 'Настройки бесплатного ИИ сохранены');
+    if (apiSetupFromFirstChoice) finishFirstAIChoice(mode);
+  } catch(e) { toast('Не удалось сохранить настройки: ' + e.message); }
+};
+window.closeSettings = function(keepPendingChoice){
+  var settings = document.getElementById('settingsModal');
+  if (settings) settings.classList.add('hidden');
+  if (!keepPendingChoice && apiSetupFromFirstChoice) finishFirstAIChoice('cancel');
+};
+
+async function fetchExternalAIResponse(promptText){
+  if (!vestaraHasAPI()) throw new Error('Собственный API не настроен. Откройте настройки ИИ и укажите URL, ключ и модель или выберите бесплатную модель.');
+  var url = String(vestaraAPIConfig.url).trim().replace(/\/+$/, '');
+  var anthropic = /anthropic\.com/i.test(url) || /\/messages$/i.test(url);
+  if (anthropic) {
+    if (!/\/messages$/i.test(url)) url += '/v1/messages';
+  } else if (!/\/(chat\/completions|completions)$/i.test(url)) {
     url += /\/v\d+(beta)?$/i.test(url) ? '/chat/completions' : '/v1/chat/completions';
   }
-  var headers = {'Content-Type':'application/json'}, body;
-  if (anth){
-    headers['x-api-key'] = apiConfig.key; headers['anthropic-version'] = '2023-06-01';
+
+  var headers = { 'Content-Type':'application/json' };
+  var body;
+  if (anthropic) {
+    headers['x-api-key'] = vestaraAPIConfig.key;
+    headers['anthropic-version'] = '2023-06-01';
     headers['anthropic-dangerous-direct-browser-access'] = 'true';
-    body = { model: apiConfig.model, max_tokens: 4096, messages:[{role:'user', content: promptText}] };
+    body = {
+      model:vestaraAPIConfig.model,
+      max_tokens:4096,
+      system:VESTARA_AI_SYSTEM_PROMPT,
+      messages:[{ role:'user', content:String(promptText || '') }]
+    };
   } else {
-    headers['Authorization'] = 'Bearer ' + apiConfig.key;
-    body = { model: apiConfig.model, messages:[{role:'user', content: promptText}], temperature: 0.7 };
+    headers['Authorization'] = 'Bearer ' + vestaraAPIConfig.key;
+    body = {
+      model:vestaraAPIConfig.model,
+      messages:[
+        { role:'system', content:VESTARA_AI_SYSTEM_PROMPT },
+        { role:'user', content:String(promptText || '') }
+      ],
+      temperature:0.35,
+      max_tokens:4096
+    };
   }
-  var human = {401:'неверный API-ключ', 403:'доступ запрещён', 404:'неверный адрес или модель', 429:'превышен лимит запросов'};
-  var lastErr = null;
-  for (var attempt = 0; attempt < 3; attempt++){
-    if (attempt) await new Promise(function(r){ setTimeout(r, 1500 * attempt); });
-    var ctl = new AbortController(), tm = setTimeout(function(){ ctl.abort(); }, 90000), r;
+
+  var human = { 401:'неверный API-ключ', 403:'доступ запрещён', 404:'неверный адрес или модель', 429:'превышен лимит запросов' };
+  var lastError = null;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise(function(resolve){ setTimeout(resolve, 1500 * attempt); });
+    var controller = new AbortController();
+    var timeout = setTimeout(function(){ controller.abort(); }, 90000);
+    var response;
     try {
-      r = await fetch(url, { method:'POST', headers: headers, body: JSON.stringify(body), signal: ctl.signal });
-    } catch(e){
-      clearTimeout(tm);
-      lastErr = new Error(e && e.name === 'AbortError' ? 'Таймаут: сервер не ответил за 90 с' : 'Не удалось связаться с ' + url + ' (сеть или CORS)');
-      continue; // временная сетевая ошибка — повтор
+      response = await fetch(url, { method:'POST', headers:headers, body:JSON.stringify(body), signal:controller.signal });
+    } catch(e) {
+      clearTimeout(timeout);
+      lastError = new Error(e && e.name === 'AbortError' ? 'Таймаут: API не ответил за 90 секунд.' : 'Не удалось связаться с API (проверьте интернет, URL и CORS).');
+      continue;
     }
     try {
-      if (!r.ok){
-        var t = ''; try { t = (await r.text()).slice(0, 200); } catch(e){}
-        lastErr = new Error('API ' + r.status + (human[r.status] ? ' — ' + human[r.status] : '') + (t ? ': ' + t : ''));
-        if (r.status === 408 || r.status === 429 || r.status >= 500) continue;
-        throw lastErr;
+      if (!response.ok) {
+        var detail = '';
+        try { detail = (await response.text()).slice(0, 240); } catch(e) {}
+        lastError = new Error('API ' + response.status + (human[response.status] ? ' — ' + human[response.status] : '') + (detail ? ': ' + detail : ''));
+        if (response.status === 408 || response.status === 429 || response.status >= 500) continue;
+        throw lastError;
       }
-      var d = await r.json();
-      var txt = '';
-      if (anth){
-        if (d && Array.isArray(d.content)) txt = d.content.map(function(c){ return c && c.type === 'text' ? c.text : ''; }).join('');
-      } else if (d && d.choices && d.choices[0] && d.choices[0].message){
-        var c = d.choices[0].message.content;
-        txt = Array.isArray(c) ? c.map(function(x){ return x && x.text || ''; }).join('') : (c || '');
-      } else if (d && d.error){ throw new Error('API: ' + (d.error.message || JSON.stringify(d.error)).slice(0, 200)); }
-      if (!String(txt).trim()) throw new Error('ИИ вернул пустой ответ');
-      return String(txt);
-    } finally { clearTimeout(tm); }
+      var data = await response.json();
+      var answer = '';
+      if (anthropic) {
+        if (data && Array.isArray(data.content)) answer = data.content.map(function(part){ return part && part.type === 'text' ? part.text : ''; }).join('');
+      } else if (data && data.choices && data.choices[0] && data.choices[0].message) {
+        var content = data.choices[0].message.content;
+        answer = Array.isArray(content) ? content.map(function(part){ return part && part.text || ''; }).join('') : (content || '');
+      } else if (data && data.error) {
+        throw new Error('API: ' + (data.error.message || JSON.stringify(data.error)).slice(0, 240));
+      }
+      answer = String(answer || '').trim();
+      if (!answer) throw new Error('API вернул пустой ответ. Проверьте выбранную модель и формат API.');
+      return answer;
+    } finally { clearTimeout(timeout); }
   }
-  throw lastErr || new Error('Неизвестная ошибка API');
+  throw lastError || new Error('Неизвестная ошибка API.');
+}
+
+async function fetchAIResponse(promptText){
+  var mode = await ensureFirstAIChoice();
+  if (mode === 'cancel') throw new Error('Запрос ИИ отменён. Вы можете выбрать способ работы ИИ в настройках.');
+  if (mode === 'api') return await fetchExternalAIResponse(promptText);
+  if (!window.PAXLocalAI) throw new Error('Модуль бесплатного ИИ не загрузился. Перезагрузите страницу.');
+  return await PAXLocalAI.generate(promptText);
 }
 
 async function hashPass(p, salt){
@@ -7587,7 +7775,7 @@ var MP = {
       this._processing = false; this.pendingTurn = null;
       Net.broadcast({ type: 'turn:cancelled' });
       this.broadcastTurnStatus();
-      toast('Ошибка API: ' + err.message + ' — нажмите «Завершить ход» ещё раз');
+      toast('Ошибка ИИ: ' + err.message + ' — нажмите «Завершить ход» ещё раз');
     }
   },
   cancelTurn(){
@@ -9162,7 +9350,7 @@ async function askAdvisor(question){
       addAdvisorMsg('advisor', (r||'').trim());
     } catch(err){
       document.getElementById('loading').classList.remove('show');
-      toast('Ошибка API: ' + err.message);
+      toast('Ошибка ИИ: ' + err.message);
       copyToClipboard(prompt);
       openManualAiModal('advisor', null, prompt);
     }
@@ -9332,7 +9520,7 @@ async function askCountryAI(country, message){
       applyCountryReply(country, (r||'').trim());
     } catch(err){
       document.getElementById('loading').classList.remove('show');
-      toast('Ошибка API: ' + err.message);
+      toast('Ошибка ИИ: ' + err.message);
       copyToClipboard(prompt);
       openManualAiModal('chat', country, prompt);
     }
@@ -9360,7 +9548,7 @@ async function askSecretAI(roleId, message){
       renderSecretChat();
     } catch(err){
       document.getElementById('loading').classList.remove('show');
-      toast('Ошибка API: ' + err.message);
+      toast('Ошибка ИИ: ' + err.message);
       copyToClipboard(prompt);
       openManualAiModal('secret', roleId, prompt);
     }
@@ -9428,7 +9616,7 @@ async function confirmTurnSingle(){
         render(); showActionView();
       } catch(err){
         document.getElementById('loading').classList.remove('show');
-        toast('Ошибка API: ' + err.message);
+        toast('Ошибка ИИ: ' + err.message);
         copyToClipboard(prompt);
         showResponseView();
       }
@@ -9513,7 +9701,7 @@ var Tutorial = {
     { phase: 'game', target: '.time-picker', title: '⏳ Промотка времени',
       text: 'Укажите, сколько лет и месяцев пройдёт за ход. События развернутся за этот промежуток.' },
     { phase: 'game', target: '#btn-confirm', title: '✓ Подтвердить ход',
-      text: 'Без настроенного API — промпт копируется в буфер, вы вставляете его в ChatGPT/Claude, а ответ — обратно в поле. С API — всё автоматически.' },
+      text: 'Если выбранный ИИ недоступен, запрос можно скопировать и обработать в другой модели вручную.' },
     { phase: 'game', target: '.stats-bar', title: '📊 Показатели',
       text: 'Казна, армия, стабильность, технологии, престиж. Красное — плохо, зелёное — отлично, жёлтое — средне.' },
     { phase: 'game', target: '#news-ticker', title: '📰 Новости',
@@ -9521,7 +9709,7 @@ var Tutorial = {
     { phase: 'game', target: '.tabs', title: '📚 Вкладки',
       text: 'Лог, Советник (ИИ-помощник), Тайные переговоры с министрами, Переписка, Дипломатия, Регионы, Новости и Заметки.' },
     { phase: 'game', target: '.header-actions', title: '⚙️ Верхние кнопки',
-      text: '📚 обучение, 👥 друзья, ⚙ API, 📝 редактор состояния, 💾 сохранение, ↻ новая игра.' },
+      text: '📚 обучение, 👥 друзья, ⚙ настройки ИИ, 📝 редактор состояния, 💾 сохранение, ↻ новая игра.' },
     { phase: 'game', title: '🎉 Готово!',
       text: 'Обучение завершено. Можно вызвать снова кнопкой 📚 в меню или в шапке игры. Удачи, государь!' }
   ],
@@ -9701,6 +9889,7 @@ document.addEventListener('DOMContentLoaded', function(){
   });
 
   document.getElementById('btn-settings').addEventListener('click', function(){
+    loadApiConfig();
     document.getElementById('settingsModal').classList.remove('hidden');
   });
   document.getElementById('btn-edit').addEventListener('click', function(){
@@ -11510,6 +11699,30 @@ var LEADERS={
  'Приднестровье':L('Вадим Красносельский','Президент Приднестровской Молдавской Республики','Беспартийный',1970,'2046-11','Бывший председатель Верховного совета, президент с 2016 года. Опирается на Россию и газовые поставки, балансирует между Москвой, Киевом и Кишинёвом.')
 }};
 
+// Каталог руководителей синхронизируется с реально доступными странами каждого сценария.
+// Это также очищает старые/ошибочные записи из эпохи 1945 (ФРГ, ГДР,
+// оккупационные зоны, Индия и т.п.), если они попадут в каталог при обновлении данных.
+(function sanitizeLeaderCatalog(){
+  if (typeof SCENARIO_PLAYER_COUNTRIES === 'undefined') return;
+  Object.keys(LEADERS).forEach(function(scenario){
+    var allowed = SCENARIO_PLAYER_COUNTRIES[scenario] || [];
+    var allowedSet = Object.create(null);
+    allowed.forEach(function(country){ allowedSet[String(country)] = true; });
+    Object.keys(LEADERS[scenario] || {}).forEach(function(country){
+      if (!allowedSet[country]) delete LEADERS[scenario][country];
+    });
+    Object.keys(LEADERS[scenario] || {}).forEach(function(country){
+      var leader = LEADERS[scenario][country];
+      var successor = leader && leader.succ;
+      // Не допускаем невозможную хронологию: преемник не может умереть
+      // раньше даты ухода/смерти предшественника. Неизвестную дату оставляем null.
+      if (successor && leader.d && successor.d && successor.d <= leader.d) {
+        successor.d = null;
+      }
+    });
+  });
+})();
+
 window.__PAX_LEADERS=LEADERS;
 function clone(o){return JSON.parse(JSON.stringify(o));}
 function ensureLeaders(){
@@ -12252,7 +12465,7 @@ var TESTS=[
  {name:'localStorage работает',sev:'warn',fn:function(){
    try{localStorage.setItem('__qa','1');localStorage.removeItem('__qa');return null;}catch(e){return['localStorage недоступен: сохранения, друзья и кэш не работают ('+e.message+')'];}}},
  {name:'Мультиплеер: PeerJS',sev:'warn',fn:function(){return typeof Peer==='undefined'?['PeerJS не загрузился ни с unpkg, ни с jsDelivr, ни с cdnjs (нет интернета или CDN заблокированы) — мультиплеер недоступен']:null;}},
- {name:'ИИ: API настроен',sev:'warn',fn:function(){return(apiConfig&&apiConfig.url&&apiConfig.key)?null:['API не настроен — ходы только вручную через копирование промпта'];}},
+ {name:'ИИ: выбранный движок настроен',sev:'warn',fn:function(){return(vestaraAIMode==='local'&&window.PAXLocalAI&&apiConfig&&apiConfig.url==='local://webllm')||(vestaraAIMode==='api'&&vestaraHasAPI())?null:['Выбранный способ работы ИИ не настроен'];}},
  {name:'Ошибки во время игры',sev:'fail',fn:function(){
    return errs.length?errs.slice(-15).map(function(e){return '['+e.t+'] '+e.kind+': '+e.msg+(e.src?' ('+e.src+')':'');}):null;}}
 ];
@@ -12447,31 +12660,6 @@ try{if(localStorage.getItem('paxai_panel_collapsed')==='1')apply(true);}catch(e)
     return r;
   };
 })();
-</script>
-
-<script>
-/* Загрузка списка доступных моделей у API-провайдера (GET /models) */
-window.paxLoadModels = async function(){
-  var st = document.getElementById('apiModelStatus'), dl = document.getElementById('apiModelList');
-  var url = document.getElementById('apiUrl').value.trim().replace(/\/+$/, '');
-  var key = document.getElementById('apiKey').value.trim();
-  if (!url || !key){ st.textContent = 'Сначала впишите API URL и ключ.'; return; }
-  url = url.replace(/\/(chat\/completions|completions|messages)$/i, '');
-  if (!/\/v\d+(beta)?$/i.test(url)) url += '/v1';
-  st.textContent = 'Загрузка…';
-  try {
-    var r = await fetch(url + '/models', { headers:{ 'Authorization':'Bearer ' + key } });
-    if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 120));
-    var d = await r.json();
-    var list = (d.data || d.models || []).map(function(m){ return typeof m === 'string' ? m : (m.id || m.name); }).filter(Boolean);
-    if (!list.length) throw new Error('список пуст');
-    list.sort();
-    dl.innerHTML = list.map(function(id){ return '<option value="' + String(id).replace(/"/g, '&quot;') + '">'; }).join('');
-    st.textContent = 'Найдено моделей: ' + list.length + '. Нажмите на поле «Модель» и выберите из списка или начните вводить название.';
-  } catch(e){
-    st.textContent = 'Не удалось получить список: ' + e.message;
-  }
-};
 </script>
 
 <style>#action-queue-bar {
@@ -12721,7 +12909,7 @@ window.paxLoadModels = async function(){
   window.parseResponse = parseResponse = function(text){
     var res = origParse.apply(this, arguments);
     if (res && typeof res === 'object'){
-      if (aiTexts.has(String(text).trim())) aiObjs.add(res);      // пришло напрямую из API
+      if (aiTexts.has(String(text).trim())) aiObjs.add(res);      // пришло напрямую из локального ИИ
       else if (sealValid(res.ref)) aiObjs.add(res);                // ручной ввод с действующей печатью
     }
     return res;
@@ -13963,7 +14151,7 @@ function parse(t){var m=String(t||'').match(/\{[\s\S]*\}/);if(!m)return null;var
 async function ask(){if(!can())return;var o={cat:$('apC').value,mode:$('apM').value,text:$('apX').value.trim(),target:($('apT').value||'').trim(),type:$('apY').value};
  if(!o.text)return toast('Опишите план');if((o.cat==='war'||o.cat==='int')&&o.target&&G.relations[o.target]===undefined)return toast('Страна-цель не найдена в списке');
  if(o.cat!=='war')o.type='';o.geo=gP;pend=o;res=null;var p=prompt_(o);
- if(apiConfig.url&&apiConfig.key){$('loading').classList.add('show');try{var t=await fetchAIResponse(p);res=parse(t);if(!res)toast('ИИ вернул неразборчивый ответ — попробуйте ещё раз')}catch(e){toast('Ошибка API: '+e.message)}$('loading').classList.remove('show')}
+ if(apiConfig.url&&apiConfig.key){$('loading').classList.add('show');try{var t=await fetchAIResponse(p);res=parse(t);if(!res)toast('ИИ вернул неразборчивый ответ — попробуйте ещё раз')}catch(e){toast('Ошибка ИИ: '+e.message)}$('loading').classList.remove('show')}
  else{copyToClipboard(p);toast('Запрос скопирован — вставьте его в ИИ, а ответ ниже');pend.manual=1}
  draw()}
 function parseManual(){res=parse($('apR').value);if(!res)return toast('Не удалось разобрать JSON');pend.manual=0;draw()}
@@ -13984,7 +14172,7 @@ function draw(){var el=$('apBody');if(!el||$('apModal').classList.contains('hidd
  '<div class="gv-r"><span>Режим ИИ</span><select id="apM"><option value="desc">Описать и доработать</option><option value="eval">Оценить</option></select></div>'+
  '<div class="gv-r"><span>Тип / цель</span><span style="display:flex;gap:6px"><select id="apY"><option value="off">наступление</option><option value="def">оборона</option></select><input id="apT" list="apL" placeholder="Страна (если нужна)" style="width:140px"></span></div><datalist id="apL">'+rel.map(function(r){return'<option value="'+esc(r)+'">'}).join('')+'</datalist>'+
  '<textarea id="apX" placeholder="Опишите свой план своими словами…" style="width:100%;height:90px;margin-top:8px">'+esc(pend?pend.text:'')+'</textarea><button class="primary" id="apGo" style="width:100%;margin-top:8px">🤖 Отправить ИИ</button>'+
- (pend&&pend.manual?'<div class="gv-r" style="border:none;margin-top:8px"><span style="font-size:12px;color:var(--dim)">API не настроен: запрос скопирован. Вставьте ответ ИИ:</span></div><textarea id="apR" style="width:100%;height:80px"></textarea><button id="apParse" style="width:100%;margin-top:6px">Разобрать ответ</button>':'')+'</div>';
+ (pend&&pend.manual?'<div class="gv-r" style="border:none;margin-top:8px"><span style="font-size:12px;color:var(--dim)">ИИ недоступен: запрос скопирован. Вставьте ответ ИИ:</span></div><textarea id="apR" style="width:100%;height:80px"></textarea><button id="apParse" style="width:100%;margin-top:6px">Разобрать ответ</button>':'')+'</div>';
  if(res){var fx=res.fx,L=[['Стабильность',fx.stability],['Технологии',fx.technology],['Престиж',fx.prestige],['Армия',fx.military],['Промышленность',fx.industry],['Инфраструктура',fx.infrastructure],['Торговля',fx.trade],['Отношения с целью',fx.rel],['Казна',fx.treasury]].filter(function(x){return x[1]});
   h+='<div class="gv-c"><h4>Ответ ИИ</h4><b>'+esc(res.title)+'</b><p style="margin:6px 0">'+esc(res.description)+'</p><p style="margin:6px 0;color:var(--dim)">'+esc(res.evaluation)+'</p><div>Шанс успеха <b>'+res.score+'%</b><div class="gv-bar"><i style="width:'+res.score+'%"></i></div></div>'+
   '<div style="font-size:12px;margin:8px 0">'+res.turns+' х. · '+res.cost+'/ход · итог: '+(L.map(function(x){return x[0]+' <span class="'+(x[1]>0?'pos':'neg')+'">'+(x[1]>0?'+':'')+x[1]+'</span>'}).join(', ')||'без эффектов')+'</div><button class="primary" id="apOk">✓ Утвердить план</button> <button id="apNo">Отклонить</button></div>'}
