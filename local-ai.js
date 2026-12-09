@@ -79,9 +79,53 @@
     'Qwen3-0.6B-q4f16_1-MLC'
   ];
 
+  function errorMessage(err) {
+    return String(err && (err.message || err) || '');
+  }
+
   function isGpuLostError(err) {
-    var message = String(err && (err.message || err) || '');
+    var message = errorMessage(err);
     return /device\s+was\s+lost|GPUDeviceLost|device\s+lost|insufficient\s+memory|out\s+of\s+memory|allocation\s+failed|GPU\s+.*lost/i.test(message);
+  }
+
+  // WebLLM can retain a JS engine object after its internal model/device state was lost.
+  // In that case the next completion reports "Model not loaded" rather than GPUDeviceLost.
+  function isModelNotLoadedError(err) {
+    return /model\s+(?:is\s+)?not\s+loaded|ModelNotLoadedError|load(?:ing)?\s+the\s+model\s+before\s+trying\s+to\s+complete/i.test(errorMessage(err));
+  }
+
+  function isRecoverableEngineError(err) {
+    return isGpuLostError(err) || isModelNotLoadedError(err);
+  }
+
+  async function createLoadedEngine(webllm, modelId, config) {
+    // Use the explicit reload() lifecycle so readiness is tied to the completed model load.
+    if (typeof webllm.MLCEngine === 'function') {
+      var instance = new webllm.MLCEngine(config);
+      try {
+        if (typeof instance.reload !== 'function') throw new Error('WebLLM MLCEngine does not expose reload().');
+        await instance.reload(modelId);
+        if (!instance.chat || !instance.chat.completions || typeof instance.chat.completions.create !== 'function') {
+          throw new Error('WebLLM завершил загрузку, но интерфейс chat.completions недоступен.');
+        }
+        return instance;
+      } catch (err) {
+        if (instance && typeof instance.unload === 'function') {
+          try { await instance.unload(); } catch (cleanupError) { /* ignore cleanup after failed reload */ }
+        }
+        throw err;
+      }
+    }
+
+    // Compatibility fallback for WebLLM builds that only expose the factory.
+    if (typeof webllm.CreateMLCEngine === 'function') {
+      var created = await webllm.CreateMLCEngine(modelId, config);
+      if (!created || !created.chat || !created.chat.completions || typeof created.chat.completions.create !== 'function') {
+        throw new Error('WebLLM не вернул готовый интерфейс chat.completions.');
+      }
+      return created;
+    }
+    throw new Error('Загруженный модуль WebLLM не содержит MLCEngine или CreateMLCEngine.');
   }
 
   async function disposeEngine() {
@@ -133,7 +177,9 @@
             }
           };
           setStatus('Подготовка ' + MODEL_INFO[candidate].title + ' (' + MODEL_INFO[candidate].memory + '). Первый запуск скачает файлы модели.', 'loading');
-          engine = await webllm.CreateMLCEngine(candidate, config);
+          var loadedEngine = await createLoadedEngine(webllm, candidate, config);
+          // Publish the engine only after reload(modelId) has resolved successfully.
+          engine = loadedEngine;
           loadedModel = candidate;
           if (candidate !== modelAtStart) {
             persistModel(candidate);
@@ -145,7 +191,7 @@
         } catch (err) {
           await disposeEngine();
           var smaller = nextSmallerModel(candidate);
-          if (!isGpuLostError(err) || !smaller) throw err;
+          if (!isRecoverableEngineError(err) || !smaller) throw err;
           candidate = smaller;
           persistModel(candidate);
           setStatus('Видеопамяти не хватило. Переключаюсь на более лёгкую модель: ' + MODEL_INFO[candidate].title + '…', 'loading');
@@ -167,12 +213,14 @@
 
   async function generate(promptText) {
     var attempts = 0;
-    while (attempts < FALLBACK_ORDER.length) {
+    var sameModelReloadAttempted = false;
+    while (attempts < FALLBACK_ORDER.length * 2) {
       var activeEngine = await load();
       setStatus('Локальная модель обрабатывает запрос…', 'loading');
       try {
         var result = await activeEngine.chat.completions.create({
-          model: loadedModel || selectedModel,
+          // A single-model WebLLM engine already knows its loaded model; do not
+          // pass a model selector that may refer to a stale/unloaded model id.
           messages: [
             {
               role: 'system',
@@ -194,22 +242,37 @@
         setStatus('Локальный ИИ готов к следующему запросу.', 'ready');
         return content;
       } catch (err) {
-        if (!isGpuLostError(err)) {
+        if (!isRecoverableEngineError(err)) {
           setStatus('Ошибка генерации: ' + (err && err.message ? err.message : String(err)), 'error');
           throw err;
         }
+
+        var failedModel = loadedModel || selectedModel;
         await disposeEngine();
-        var smaller = nextSmallerModel(selectedModel);
-        if (!smaller) {
-          setStatus('Графический ускоритель потерян даже на самой лёгкой модели. Перезагрузите страницу или используйте API.', 'error');
-          throw new Error('WebGPU потерял устройство; доступные локальные модели исчерпаны.');
-        }
-        persistModel(smaller);
         attempts++;
-        setStatus('GPU потерял устройство. Перезапускаю ИИ на более лёгкой модели: ' + MODEL_INFO[smaller].title + '…', 'loading');
+
+        // A stale engine can lose its internal model without a GPUDeviceLost event.
+        // Retry the same model once with a fresh MLCEngine before downgrading quality.
+        if (isModelNotLoadedError(err) && !sameModelReloadAttempted) {
+          sameModelReloadAttempted = true;
+          setStatus('Модель была выгружена из памяти. Повторно загружаю её перед запросом…', 'loading');
+          continue;
+        }
+
+        var smaller = nextSmallerModel(failedModel);
+        if (smaller) {
+          persistModel(smaller);
+          sameModelReloadAttempted = false;
+          setStatus((isGpuLostError(err) ? 'GPU потерял устройство. ' : 'Не удалось восстановить состояние модели. ') +
+            'Перезапускаю ИИ на более лёгкой модели: ' + MODEL_INFO[smaller].title + '…', 'loading');
+          continue;
+        }
+
+        setStatus('Локальный ИИ не смог восстановиться даже на самой лёгкой модели. Перезагрузите страницу или переключитесь на API.', 'error');
+        throw new Error('Локальная модель потеряла состояние или WebGPU-устройство. Повторная загрузка не помогла; используйте API либо перезагрузите страницу.');
       }
     }
-    throw new Error('Не удалось восстановить локальный ИИ после сбоя GPU.');
+    throw new Error('Не удалось восстановить локальный ИИ после нескольких попыток загрузки.');
   }
 
   function loadFromSettings() {
