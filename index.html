@@ -4393,9 +4393,14 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
         <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B — для менее мощных ПК (около 2,0 ГБ)</option>
         <option value="Qwen3-0.6B-q4f16_1-MLC">Qwen3 0.6B — самый лёгкий вариант (около 1,4 ГБ)</option>
       </select>
-      <div id="localAiStatus" role="status" aria-live="polite" style="font-size:12px;line-height:1.5;color:var(--dim);min-height:52px;margin:6px 0 14px">Модель ещё не загружена. Загрузка начнётся при первом запросе к ИИ.</div>
-      <p style="font-size:11px;color:var(--dim);margin-bottom:12px">Нужен актуальный Chrome или Edge с поддержкой WebGPU и интернет для первой загрузки модели. После загрузки файлы кэшируются браузером. Скорость зависит от компьютера.</p>
-      <button class="primary" type="button" onclick="PAXLocalAI.loadFromSettings()">⬇ Загрузить / проверить бесплатную модель</button>
+      <div id="localAiStatus" role="status" aria-live="polite" style="font-size:12px;line-height:1.5;color:var(--dim);min-height:52px;margin:6px 0 14px;white-space:pre-line">Модель ещё не загружена. Загрузка начнётся при первом запросе к ИИ.</div>
+      <div id="localAiError" role="alert" aria-live="assertive" hidden style="white-space:pre-line;font-size:12px;line-height:1.5;color:#ffd2c9;background:rgba(160,55,35,.16);border:1px solid rgba(220,100,75,.48);border-radius:8px;padding:10px;margin:6px 0 12px"></div>
+      <p style="font-size:11px;color:var(--dim);margin-bottom:12px">Нужен актуальный Chrome или Edge с поддержкой WebGPU и интернет для первой загрузки модели. Файлы модели хранятся в браузерном хранилище на этом компьютере.</p>
+      <div class="btn-row" style="flex-wrap:wrap;gap:8px">
+        <button class="primary" type="button" onclick="PAXLocalAI.loadFromSettings()">⬇ Загрузить / проверить бесплатную модель</button>
+        <button id="localAiRepairButton" type="button" class="danger" onclick="PAXLocalAI.repairFromSettings()">🛠 Восстановить ИИ</button>
+      </div>
+      <p style="font-size:10px;line-height:1.45;color:var(--dim);margin-top:9px">«Восстановить ИИ» удаляет из хранилища этого браузера только файлы выбранной модели и скачивает их заново. Сохранения игры, аккаунт и настройки API не удаляются. Это не удаляет файлы за пределами браузера.</p>
     </section>
     <section id="apiAiSettings" hidden>
       <label for="apiUrl" style="display:block;margin:10px 0 4px;font-size:12px;color:var(--dim)">API URL</label>
@@ -4409,6 +4414,19 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <div class="btn-row" style="margin-top:16px">
       <button class="danger" onclick="closeSettings()">Закрыть</button>
       <button class="primary" type="button" onclick="saveSettings()">✓ Сохранить настройки</button>
+    </div>
+  </div>
+</div>
+
+<div id="localAiRecoveryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="localAiRecoveryTitle">
+  <div class="modal-content" style="max-width:520px;max-height:86vh;overflow-y:auto">
+    <h2 id="localAiRecoveryTitle">⚠ Проблема с бесплатным ИИ</h2>
+    <div id="localAiRecoveryMessage" role="alert" aria-live="assertive" style="white-space:pre-line;font-size:12px;line-height:1.55;color:var(--text);background:rgba(160,55,35,.14);border:1px solid rgba(220,100,75,.42);border-radius:8px;padding:12px;margin:10px 0 16px">Не удалось запустить бесплатный ИИ. Откройте настройки, чтобы восстановить модель.</div>
+    <p style="font-size:11px;line-height:1.45;color:var(--dim);margin-bottom:14px">Восстановление удалит кэш выбранной модели только из хранилища этого браузера на данном компьютере и скачает модель повторно. Игровые сохранения, аккаунт и API-настройки не затрагиваются.</p>
+    <div class="btn-row" style="flex-wrap:wrap">
+      <button type="button" onclick="document.getElementById('localAiRecoveryModal').classList.add('hidden')">Закрыть</button>
+      <button type="button" onclick="document.getElementById('localAiRecoveryModal').classList.add('hidden');document.getElementById('btn-settings').click()">Настройки / API</button>
+      <button class="primary" type="button" onclick="PAXLocalAI.repairFromSettings()">🛠 Удалить модель и скачать заново</button>
     </div>
   </div>
 </div>

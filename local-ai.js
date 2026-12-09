@@ -25,6 +25,7 @@
   var loadedModel = '';
   var enginePromise = null;
   var runtimePromise = null;
+  var repairPromise = null;
   // WebLLM engines are not safe to unload while a completion is still using them.
   // Serialize all public engine operations (generation and manual load) to avoid
   // races where one request disposes the engine used by another request.
@@ -45,6 +46,23 @@
 
     var el = $('localAiStatus');
     if (el) el.textContent = statusText;
+
+    var errorBox = $('localAiError');
+    if (errorBox) {
+      errorBox.hidden = state !== 'error';
+      errorBox.textContent = state === 'error' ? statusText : '';
+    }
+    var repairButton = $('localAiRepairButton');
+    if (repairButton) repairButton.disabled = state === 'loading';
+
+    var recoveryModal = $('localAiRecoveryModal');
+    var recoveryMessage = $('localAiRecoveryMessage');
+    if (state === 'error' && recoveryModal) {
+      if (recoveryMessage) recoveryMessage.textContent = statusText;
+      recoveryModal.classList.remove('hidden');
+    } else if ((state === 'loading' || state === 'ready') && recoveryModal) {
+      recoveryModal.classList.add('hidden');
+    }
 
     var loading = $('loading');
     if (loading && loading.classList.contains('show')) {
@@ -85,6 +103,54 @@
 
   function errorMessage(err) {
     return String(err && (err.message || err) || '');
+  }
+
+  function diagnoseError(err) {
+    if (err && err.vestaraFriendly) return err.message;
+    var raw = errorMessage(err).replace(/\s+/g, ' ').trim();
+    var lower = raw.toLowerCase();
+    var reason = '';
+    var action = '';
+
+    if (!global.navigator || !global.navigator.gpu) {
+      reason = 'Браузер не предоставляет WebGPU — локальная модель не может использовать видеокарту.';
+      action = 'Откройте актуальный Chrome или Edge, включите аппаратное ускорение в настройках браузера и перезапустите его. Либо выберите собственный API в настройках VESTARA.';
+    } else if (/shader[- ]f16|float16|f16.*not supported|unsupported.*f16/i.test(raw)) {
+      reason = 'Видеокарта или её драйвер не поддерживает нужный режим вычислений (shader-f16), который требуется выбранной сборке модели.';
+      action = 'Обновите драйвер видеокарты или попробуйте более совместимый браузер. Если проблема остаётся, используйте собственный API.';
+    } else if (/device\s+was\s+lost|gpudevicelost|device\s+lost|insufficient\s+memory|out\s+of\s+memory|allocation\s+failed|gpu.*memory/i.test(raw)) {
+      reason = 'Браузер потерял доступ к видеокарте: вероятно, не хватило видеопамяти или графический драйвер сбросил устройство.';
+      action = 'Закройте игры и тяжёлые вкладки, перезапустите браузер и выберите Qwen3 1.7B или 0.6B. Для повторной загрузки повреждённой модели нажмите «Восстановить ИИ».';
+    } else if (/quota|storage\s+full|disk\s+full|no\s+space|exceeded.*storage/i.test(raw)) {
+      reason = 'В браузере недостаточно места для сохранения файлов модели.';
+      action = 'Освободите место на диске и в хранилище сайта, затем нажмите «Восстановить ИИ». Сохранения игры эта операция не удаляет.';
+    } else if (/failed\s+to\s+fetch|networkerror|network\s+error|err_internet_disconnected|err_name_not_resolved|err_connection|load\s+failed|fetch.*failed/i.test(raw)) {
+      reason = 'Не удалось скачать файлы модели: соединение с сервером модели или CDN прервалось либо заблокировано.';
+      action = 'Проверьте интернет, отключите блокирующее расширение/VPN для проверки и повторите загрузку. Уже скачанные файлы игры и сохранения не затрагиваются.';
+    } else if (/integrity|checksum|corrupt|unexpected end|invalid.*cache|cache.*invalid|failed.*decode/i.test(raw)) {
+      reason = 'Файлы модели в браузерном кэше повреждены или скачаны не полностью.';
+      action = 'Нажмите «Восстановить ИИ»: VESTARA удалит кэш только выбранной модели и скачает её заново.';
+    } else if (/object\s+has\s+already\s+been\s+disposed|already\s+disposed|model\s+(?:is\s+)?not\s+loaded/i.test(raw)) {
+      reason = 'Внутренний движок ИИ потерял загруженную модель или использовал уже закрытый экземпляр.';
+      action = 'Нажмите «Восстановить ИИ», чтобы удалить локальный кэш выбранной модели и загрузить её заново. Если повторится, выберите модель меньшего размера.';
+    } else if (/webgpu|adapter|gpu/i.test(lower)) {
+      reason = 'Не удалось подготовить графический ускоритель для локальной модели.';
+      action = 'Обновите Chrome/Edge и драйвер видеокарты, включите аппаратное ускорение и попробуйте Qwen3 0.6B.';
+    } else {
+      reason = raw ? 'Движок локального ИИ вернул ошибку, которую не удалось отнести к стандартным причинам.' : 'Причина не передана браузером.';
+      action = 'Нажмите «Восстановить ИИ», чтобы удалить и заново скачать выбранную модель. Если ошибка повторится, переключитесь на собственный API.';
+    }
+
+    return 'Не удалось запустить бесплатный ИИ.\nПричина: ' + reason + '\nЧто сделать: ' + action +
+      (raw ? '\nТехническая деталь: ' + raw.slice(0, 260) : '');
+  }
+
+  function friendlyError(err) {
+    var wrapped = new Error(diagnoseError(err));
+    wrapped.name = 'VESTARALocalAIError';
+    wrapped.vestaraFriendly = true;
+    wrapped.cause = err;
+    return wrapped;
   }
 
   function isGpuLostError(err) {
@@ -220,8 +286,9 @@
       return await enginePromise;
     } catch (err) {
       state = 'error';
-      setStatus('Не удалось запустить локальный ИИ: ' + (err && err.message ? err.message : String(err)), 'error');
-      throw err;
+      var friendly = friendlyError(err);
+      setStatus(friendly.message, 'error');
+      throw friendly;
     } finally {
       enginePromise = null;
     }
@@ -259,8 +326,9 @@
         return content;
       } catch (err) {
         if (!isRecoverableEngineError(err)) {
-          setStatus('Ошибка генерации: ' + (err && err.message ? err.message : String(err)), 'error');
-          throw err;
+          var friendlyGenerationError = friendlyError(err);
+          setStatus(friendlyGenerationError.message, 'error');
+          throw friendlyGenerationError;
         }
 
         var failedModel = loadedModel || selectedModel;
@@ -286,8 +354,9 @@
           continue;
         }
 
-        setStatus('Локальный ИИ не смог восстановиться даже на самой лёгкой модели. Перезагрузите страницу или переключитесь на API.', 'error');
-        throw new Error('Локальная модель потеряла состояние или WebGPU-устройство. Повторная загрузка не помогла; используйте API либо перезагрузите страницу.');
+        var finalRecoveryError = friendlyError(err);
+        setStatus('Локальный ИИ не смог восстановиться даже на самой лёгкой модели.\n' + finalRecoveryError.message, 'error');
+        throw finalRecoveryError;
       }
     }
     throw new Error('Не удалось восстановить локальный ИИ после нескольких попыток загрузки.');
@@ -304,6 +373,57 @@
     }).catch(function (err) {
       if (typeof global.toast === 'function') global.toast(err && err.message ? err.message : 'Не удалось загрузить локальную модель.');
     });
+  }
+
+  function repairFromSettings() {
+    if (repairPromise) return repairPromise;
+    var modelToRepair = selectedModel;
+    var confirmed = typeof global.confirm !== 'function' || global.confirm(
+      'VESTARA удалит файлы только выбранной локальной модели (' + modelToRepair + ') из хранилища этого браузера и скачает их заново. ' +
+      'Сохранения игры, аккаунт и настройки API останутся нетронутыми. Продолжить?'
+    );
+    if (!confirmed) return Promise.resolve(false);
+
+    // If repair was started from the in-game error dialog, open settings so the
+    // user can watch download progress and still see the selected model.
+    var settingsPanel = $('settingsModal');
+    if (settingsPanel && settingsPanel.classList.contains('hidden')) {
+      var settingsButton = $('btn-settings');
+      if (settingsButton && typeof settingsButton.click === 'function') settingsButton.click();
+      else settingsPanel.classList.remove('hidden');
+    }
+
+    repairPromise = enqueueEngineOperation(async function () {
+      setStatus('Шаг 1 из 3: безопасно останавливаю локальную модель…', 'loading');
+      await disposeEngine();
+      enginePromise = null;
+
+      setStatus('Шаг 2 из 3: удаляю кэш выбранной модели из браузера…', 'loading');
+      var webllm = await loadRuntime();
+      if (typeof webllm.deleteModelAllInfoInCache !== 'function') {
+        throw new Error('Подключённая версия WebLLM не предоставляет функцию удаления кэша модели. Обновите страницу и повторите попытку.');
+      }
+      await webllm.deleteModelAllInfoInCache(modelToRepair, webllm.prebuiltAppConfig);
+
+      setStatus('Шаг 3 из 3: файлы удалены. Скачиваю модель заново — не закрывайте вкладку…', 'loading');
+      await load();
+      var actualModel = loadedModel || modelToRepair;
+      setStatus(actualModel === modelToRepair
+        ? 'ИИ восстановлен: модель удалена из браузерного кэша и скачана заново. Сохранения игры не затронуты.'
+        : 'Исходная модель не подошла этому компьютеру. ИИ восстановлен на более лёгкой модели: ' + MODEL_INFO[actualModel].title + '.', 'ready');
+      if (typeof global.toast === 'function') global.toast('ИИ восстановлен. Модель загружена заново.');
+      return true;
+    }).catch(function (err) {
+      var friendly = friendlyError(err);
+      setStatus('Восстановление ИИ не завершено.\n' + friendly.message, 'error');
+      if (typeof global.toast === 'function') global.toast('Не удалось восстановить ИИ. ' + friendly.message);
+      return false;
+    }).finally(function () {
+      repairPromise = null;
+      var button = $('localAiRepairButton');
+      if (button) button.disabled = false;
+    });
+    return repairPromise;
   }
 
   function initSettings() {
@@ -325,6 +445,8 @@
     load: function () { return enqueueEngineOperation(function () { return load(); }); },
     generate: generate,
     loadFromSettings: loadFromSettings,
+    repairFromSettings: repairFromSettings,
+    describeError: diagnoseError,
     initSettings: initSettings,
     isLoaded: isLoaded,
     getStatus: function () { return statusText; },

@@ -16,7 +16,9 @@ function makeContext(webllm) {
     },
     document: { getElementById: () => null },
     navigator: { gpu: { requestAdapter: async () => ({}) } },
-    __importWebLLM: async () => webllm
+    __importWebLLM: async () => webllm,
+    confirm: () => true,
+    toast: () => {}
   };
   context.window = context;
   context.globalThis = context;
@@ -173,7 +175,42 @@ function makeFactoryWebLLM(options = {}) {
     if (maxActive !== 1) throw new Error('WebLLM completions overlapped; maxActive=' + maxActive);
   }
 
-  console.log('PASS: GPU fallback, explicit reload, stale/disposed-engine recovery, and serialized concurrent requests.');
+  // 6) Manual repair deletes only the selected model cache, then downloads it again.
+  {
+    const { webllm, attempts } = makeFactoryWebLLM();
+    const deleted = [];
+    webllm.deleteModelAllInfoInCache = async (modelId, appConfig) => {
+      deleted.push({ modelId, appConfig });
+    };
+    const context = makeContext(webllm);
+    context.localStorage.setItem('vestara_game_save', '{\"important\":true}');
+    context.PAXLocalAI.setModel('Qwen3-1.7B-q4f16_1-MLC');
+    const repaired = await context.PAXLocalAI.repairFromSettings();
+    if (!repaired) throw new Error('Manual repair did not complete');
+    if (deleted.length !== 1 || deleted[0].modelId !== 'Qwen3-1.7B-q4f16_1-MLC') {
+      throw new Error('Manual repair did not delete exactly the selected model cache');
+    }
+    if (attempts[0] !== 'Qwen3-1.7B-q4f16_1-MLC') throw new Error('Manual repair did not reload selected model');
+    if (!context.PAXLocalAI.isLoaded()) throw new Error('Manual repair finished without a ready model');
+    if (context.localStorage.getItem('vestara_game_save') !== '{\"important\":true}') {
+      throw new Error('Manual repair modified the game save');
+    }
+  }
+
+  // 7) Error diagnostics must explain GPU loss and browser storage exhaustion.
+  {
+    const context = makeContext(makeFactoryWebLLM().webllm);
+    const gpuMessage = context.PAXLocalAI.describeError(new Error('Device was lost due to insufficient memory'));
+    if (!gpuMessage.includes('видеопамяти') || !gpuMessage.includes('Что сделать')) {
+      throw new Error('GPU diagnostic is not understandable');
+    }
+    const storageMessage = context.PAXLocalAI.describeError(new Error('QuotaExceededError: storage quota exceeded'));
+    if (!storageMessage.includes('Недостаточно места') && !storageMessage.includes('недостаточно места')) {
+      throw new Error('Storage diagnostic does not explain the cause');
+    }
+  }
+
+  console.log('PASS: GPU fallback, explicit reload, stale/disposed-engine recovery, serialized requests, model-cache repair, and human-readable diagnostics.');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
