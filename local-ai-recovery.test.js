@@ -113,7 +113,67 @@ function makeFactoryWebLLM(options = {}) {
     if (createCount !== 2) throw new Error('Expected one fresh engine reload, got ' + createCount);
   }
 
-  console.log('PASS: GPU fallback, explicit MLCEngine.reload(), and stale-model recovery.');
+  // 4) A completion that reports an already-disposed engine must be retried
+  // with a fresh engine instance rather than surfaced as a fatal game error.
+  {
+    let createCount = 0;
+    const webllm = {
+      prebuiltAppConfig: { model_list: [
+        'Qwen3-4B-q4f16_1-MLC', 'Qwen3-1.7B-q4f16_1-MLC', 'Qwen3-0.6B-q4f16_1-MLC'
+      ].map(model_id => ({ model_id })) },
+      CreateMLCEngine: async () => {
+        createCount++;
+        const thisEngine = createCount;
+        return {
+          chat: { completions: { create: async () => {
+            if (thisEngine === 1) throw new Error('Object has already been disposed');
+            return { choices: [{ message: { content: '{"disposedRecovered":true}' } }] };
+          } } },
+          unload: async () => {}
+        };
+      }
+    };
+    const context = makeContext(webllm);
+    const output = await context.PAXLocalAI.generate('Disposed-engine recovery test');
+    if (output !== '{"disposedRecovered":true}') throw new Error('Disposed-engine recovery: unexpected output');
+    if (createCount !== 2) throw new Error('Disposed engine was not replaced exactly once; createCount=' + createCount);
+  }
+
+  // 5) Concurrent game requests must be serialized: WebLLM engine unload/reload
+  // must never overlap an in-flight chat completion.
+  {
+    let active = 0;
+    let maxActive = 0;
+    let sequence = 0;
+    const webllm = {
+      prebuiltAppConfig: { model_list: [
+        'Qwen3-4B-q4f16_1-MLC', 'Qwen3-1.7B-q4f16_1-MLC', 'Qwen3-0.6B-q4f16_1-MLC'
+      ].map(model_id => ({ model_id })) },
+      CreateMLCEngine: async () => ({
+        chat: { completions: { create: async () => {
+          active++;
+          maxActive = Math.max(maxActive, active);
+          const current = ++sequence;
+          await Promise.resolve();
+          await Promise.resolve();
+          active--;
+          return { choices: [{ message: { content: '{"request":' + current + '}' } }] };
+        } } },
+        unload: async () => {}
+      })
+    };
+    const context = makeContext(webllm);
+    const outputs = await Promise.all([
+      context.PAXLocalAI.generate('Concurrent request A'),
+      context.PAXLocalAI.generate('Concurrent request B')
+    ]);
+    if (outputs.length !== 2 || !outputs.every(value => /"request":\d+/.test(value))) {
+      throw new Error('Serialized concurrent requests returned invalid outputs');
+    }
+    if (maxActive !== 1) throw new Error('WebLLM completions overlapped; maxActive=' + maxActive);
+  }
+
+  console.log('PASS: GPU fallback, explicit reload, stale/disposed-engine recovery, and serialized concurrent requests.');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

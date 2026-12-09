@@ -25,6 +25,10 @@
   var loadedModel = '';
   var enginePromise = null;
   var runtimePromise = null;
+  // WebLLM engines are not safe to unload while a completion is still using them.
+  // Serialize all public engine operations (generation and manual load) to avoid
+  // races where one request disposes the engine used by another request.
+  var engineOperationQueue = Promise.resolve();
   var statusText = 'Модель ещё не загружена. Загрузка начнётся при первом запросе к ИИ.';
   var state = 'idle';
 
@@ -94,8 +98,20 @@
     return /model\s+(?:is\s+)?not\s+loaded|ModelNotLoadedError|load(?:ing)?\s+the\s+model\s+before\s+trying\s+to\s+complete/i.test(errorMessage(err));
   }
 
+  function isDisposedEngineError(err) {
+    return /object\s+has\s+already\s+been\s+disposed|already\s+disposed|disposed\s+object|object.*disposed/i.test(errorMessage(err));
+  }
+
   function isRecoverableEngineError(err) {
-    return isGpuLostError(err) || isModelNotLoadedError(err);
+    return isGpuLostError(err) || isModelNotLoadedError(err) || isDisposedEngineError(err);
+  }
+
+  function enqueueEngineOperation(operation) {
+    // Keep the queue usable even when an operation rejects. The caller still
+    // receives its own rejection through `result`.
+    var result = engineOperationQueue.then(operation, operation);
+    engineOperationQueue = result.then(function () {}, function () {});
+    return result;
   }
 
   async function createLoadedEngine(webllm, modelId, config) {
@@ -211,7 +227,7 @@
     }
   }
 
-  async function generate(promptText) {
+  async function generateInternal(promptText) {
     var attempts = 0;
     var sameModelReloadAttempted = false;
     while (attempts < FALLBACK_ORDER.length * 2) {
@@ -253,9 +269,11 @@
 
         // A stale engine can lose its internal model without a GPUDeviceLost event.
         // Retry the same model once with a fresh MLCEngine before downgrading quality.
-        if (isModelNotLoadedError(err) && !sameModelReloadAttempted) {
+        if ((isModelNotLoadedError(err) || isDisposedEngineError(err)) && !sameModelReloadAttempted) {
           sameModelReloadAttempted = true;
-          setStatus('Модель была выгружена из памяти. Повторно загружаю её перед запросом…', 'loading');
+          setStatus(isDisposedEngineError(err)
+            ? 'Движок был уничтожен во время запроса. Создаю новый экземпляр модели…'
+            : 'Модель была выгружена из памяти. Повторно загружаю её перед запросом…', 'loading');
           continue;
         }
 
@@ -275,9 +293,13 @@
     throw new Error('Не удалось восстановить локальный ИИ после нескольких попыток загрузки.');
   }
 
+  function generate(promptText) {
+    return enqueueEngineOperation(function () { return generateInternal(promptText); });
+  }
+
   function loadFromSettings() {
     if (typeof global.noteVESTARALocalAIAccepted === 'function') global.noteVESTARALocalAIAccepted();
-    load().then(function () {
+    enqueueEngineOperation(function () { return load(); }).then(function () {
       if (typeof global.toast === 'function') global.toast('Локальный ИИ загружен и готов к игре.');
     }).catch(function (err) {
       if (typeof global.toast === 'function') global.toast(err && err.message ? err.message : 'Не удалось загрузить локальную модель.');
@@ -300,7 +322,7 @@
   global.PAXLocalAI = {
     getModel: getModel,
     setModel: setModel,
-    load: load,
+    load: function () { return enqueueEngineOperation(function () { return load(); }); },
     generate: generate,
     loadFromSettings: loadFromSettings,
     initSettings: initSettings,
