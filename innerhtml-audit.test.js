@@ -42,7 +42,7 @@ bad.forEach(([s, name]) => t('нет сырой формы: ' + name, !has(html,
 
 // 3. Все innerHTML-присваивания учтены в отчёте: число не должно незаметно расти
 const cnt = (html.match(/innerHTML\s*=(?!=)|insertAdjacentHTML\(/g) || []).length;
-const EXPECT = 105;
+const EXPECT = 104;
 t('число innerHTML-присваиваний в index.html = ' + EXPECT + ' (сейчас ' + cnt + '); при росте — пересмотреть аудит', cnt === EXPECT);
 
 // 4. Хост: дипломатические сообщения (сеть)
