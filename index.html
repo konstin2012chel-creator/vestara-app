@@ -6443,7 +6443,14 @@ async function fetchExternalAIResponse(promptText){
 }
 
 async function fetchAIResponse(promptText){
+  // Первый выбор способа ИИ показывается в aiWelcomeModal (z-index 2000), а оверлей
+  // «ИИ думает...» (#loading, z-index 3000) перекрывает его и не даёт нажать кнопки.
+  // Поэтому на время выбора прячем оверлей и возвращаем его после выбора.
+  var loadingEl = document.getElementById('loading');
+  var loadingWasShown = !!(loadingEl && loadingEl.classList.contains('show'));
+  if (loadingWasShown && vestaraReadStorage(VESTARA_AI_FIRST_CHOICE_KEY) !== '1') loadingEl.classList.remove('show');
   var mode = await ensureFirstAIChoice();
+  if (loadingWasShown && loadingEl && mode !== 'cancel') loadingEl.classList.add('show');
   if (mode === 'cancel') throw new Error('Запрос ИИ отменён. Вы можете выбрать способ работы ИИ в настройках.');
   if (mode === 'api') return await fetchExternalAIResponse(promptText);
   if (!window.PAXLocalAI) throw new Error('Модуль бесплатного ИИ не загрузился. Перезагрузите страницу.');
