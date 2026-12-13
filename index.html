@@ -15551,7 +15551,6 @@ if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);el
 </script>
 
 <script src="quests.js"></script>
-<script src="VSKINS-winter-decorations.js"></script>
 <!--VS-GUARD-START-->
 <script id="vs-guard">
 (function(){
@@ -16788,6 +16787,7 @@ window.OFF = { hostMake: hostMake, hostAccept: hostAccept, joinMake: joinMake, c
 <script>if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 <script src="army.js"></script>
 <script src="three.min.js"></script>
+<script src="VSKINS-winter-decorations.js"></script>
 <script src="vehicles3d.js"></script>
 <script src="world3d.js"></script>
 <script src="newsimg.js"></script>
@@ -17505,6 +17505,81 @@ function load(){
 render();
 load();
 window.VS_SHOP_UI={reload:load};
+document.addEventListener('click',function(e){ if(e.target.closest&&e.target.closest('.tab-btn[data-tab="shop"]')) load(); },true);
+})();
+</script>
+<script id="vs-snow">
+(function(){
+'use strict';
+var cv=document.createElement('canvas');
+cv.id='vsSnow';
+cv.setAttribute('aria-hidden','true');
+cv.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;display:none';
+document.body.appendChild(cv);
+var ctx=cv.getContext('2d'), W=0, H=0, flakes=[], raf=0, running=false, dpr=1;
+var mobile=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent||'') || innerWidth<800;
+var COUNT=mobile?70:130;
+
+function size(){
+  dpr=Math.min(2,window.devicePixelRatio||1);
+  W=innerWidth; H=innerHeight;
+  cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+function make(init){
+  return {
+    x:Math.random()*W, y:init?Math.random()*H:-10-Math.random()*H*.2,
+    r:1+Math.random()*2.6, v:.35+Math.random()*.9,
+    drift:Math.random()*Math.PI*2, sway:.3+Math.random()*.6,
+    a:.45+Math.random()*.5
+  };
+}
+function fill(){ flakes=[]; for(var i=0;i<COUNT;i++) flakes.push(make(true)); }
+var last=0;
+function frame(t){
+  if(!running) return;
+  var dt=Math.min(40,t-(last||t))/16.7; last=t;
+  ctx.clearRect(0,0,W,H);
+  for(var i=0;i<flakes.length;i++){
+    var f=flakes[i];
+    f.drift+=0.01*dt;
+    f.x+=Math.sin(f.drift)*f.sway*dt*.6;
+    f.y+=f.v*dt;
+    if(f.y>H+10){ flakes[i]=make(false); continue; }
+    ctx.globalAlpha=f.a;
+    ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,Math.PI*2);
+    ctx.fillStyle='#ffffff'; ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  raf=requestAnimationFrame(frame);
+}
+function start(){
+  if(running) return;
+  size(); if(!flakes.length) fill();
+  running=true; last=0; cv.style.display='block';
+  raf=requestAnimationFrame(frame);
+}
+function stop(){
+  running=false; cancelAnimationFrame(raf);
+  cv.style.display='none'; ctx.clearRect(0,0,W,H);
+}
+/* Снег идёт только на экране входа/меню, в партии и в скрытой вкладке он выключен */
+function menuVisible(){
+  var a=document.getElementById('authScreen');
+  if(!a) return false;
+  var g=document.getElementById('game');
+  if(g && g.classList.contains('active')) return false;
+  return a.classList.contains('active') || getComputedStyle(a).display!=='none';
+}
+function sync(){
+  var want=menuVisible() && document.visibilityState!=='hidden';
+  if(want && !running) start();
+  else if(!want && running) stop();
+}
+window.addEventListener('resize',function(){ if(running){ size(); } });
+document.addEventListener('visibilitychange',sync);
+setInterval(sync,500);
+sync();
 })();
 </script>
 </body>
