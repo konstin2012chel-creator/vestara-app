@@ -52,8 +52,16 @@
       errorBox.hidden = state !== 'error';
       errorBox.textContent = state === 'error' ? statusText : '';
     }
+    // Если видеокарта недоступна, переустановка модели не поможет: прячем кнопки «Восстановить».
+    var noGpu = state === 'error' && /графический адаптер не найден/.test(statusText);
     var repairButton = $('localAiRepairButton');
-    if (repairButton) repairButton.disabled = state === 'loading';
+    if (repairButton) { repairButton.disabled = state === 'loading'; repairButton.hidden = noGpu; }
+    var modalRepair = $('localAiRecoveryRepair');
+    if (modalRepair) modalRepair.hidden = noGpu;
+    var modalRetry = $('localAiRecoveryRetry');
+    if (modalRetry) modalRetry.hidden = noGpu;
+    var modalApi = $('localAiRecoveryApi');
+    if (modalApi) modalApi.classList.toggle('primary', noGpu);
 
     var recoveryModal = $('localAiRecoveryModal');
     var recoveryMessage = $('localAiRecoveryMessage');
@@ -115,6 +123,14 @@
     if (!global.navigator || !global.navigator.gpu) {
       reason = 'Браузер не предоставляет WebGPU — локальная модель не может использовать видеокарту.';
       action = 'Откройте актуальный Chrome или Edge, включите аппаратное ускорение в настройках браузера и перезапустите его. Либо выберите собственный API в настройках VESTARA.';
+    } else if (/не нашёл совместимый|adapter|webgpu не нашёл/i.test(raw)) {
+      var mobile = /Android|iPhone|iPad|iPod|Mobile/i.test((global.navigator && global.navigator.userAgent) || '');
+      reason = mobile
+        ? 'Локальная модель работает через видеокарту (WebGPU), а на телефонах и планшетах этот режим обычно недоступен.'
+        : 'Браузер поддерживает WebGPU, но не может получить доступ к видеокарте (графический адаптер не найден). ' +
+          'Так бывает на старых или заблокированных драйверах, в браузерах без WebGPU и при выключенном аппаратном ускорении.';
+      action = 'Переустановка модели здесь не поможет. Выберите собственный API в настройках VESTARA: он работает на любом устройстве и не требует видеокарты.' +
+        (mobile ? '' : ' На компьютере можно также открыть игру в актуальном Chrome или Edge с включённым аппаратным ускорением.');
     } else if (/shader[- ]f16|float16|f16.*not supported|unsupported.*f16/i.test(raw)) {
       reason = 'Видеокарта или её драйвер не поддерживает нужный режим вычислений (shader-f16), который требуется выбранной сборке модели.';
       action = 'Обновите драйвер видеокарты или попробуйте более совместимый браузер. Если проблема остаётся, используйте собственный API.';
@@ -244,7 +260,9 @@
       while (candidate) {
         try {
           setStatus('Проверка графического ускорителя…', 'loading');
-          var adapter = await global.navigator.gpu.requestAdapter();
+          // Сначала просим мощную видеокарту, затем любой доступный адаптер.
+          var adapter = await global.navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ||
+            await global.navigator.gpu.requestAdapter();
           if (!adapter) throw new Error('WebGPU не нашёл совместимый графический ускоритель.');
 
           var exists = webllm.prebuiltAppConfig && webllm.prebuiltAppConfig.model_list &&
@@ -443,6 +461,7 @@
     getModel: getModel,
     setModel: setModel,
     load: function () { return enqueueEngineOperation(function () { return load(); }); },
+    retry: function () { return enqueueEngineOperation(function () { return load(); }); },
     generate: generate,
     loadFromSettings: loadFromSettings,
     repairFromSettings: repairFromSettings,

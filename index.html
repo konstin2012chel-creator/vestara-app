@@ -4424,8 +4424,9 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <p style="font-size:11px;line-height:1.45;color:var(--dim);margin-bottom:14px">Восстановление удалит кэш выбранной модели только из хранилища этого браузера на данном компьютере и скачает модель повторно. Игровые сохранения, аккаунт и API-настройки не затрагиваются.</p>
     <div class="btn-row" style="flex-wrap:wrap">
       <button type="button" onclick="document.getElementById('localAiRecoveryModal').classList.add('hidden')">Закрыть</button>
-      <button type="button" onclick="document.getElementById('localAiRecoveryModal').classList.add('hidden');document.getElementById('btn-settings').click()">Настройки / API</button>
-      <button class="primary" type="button" onclick="PAXLocalAI.repairFromSettings()">🛠 Удалить модель и скачать заново</button>
+      <button id="localAiRecoveryApi" type="button" onclick="document.getElementById('localAiRecoveryModal').classList.add('hidden');document.getElementById('btn-settings').click()">⚙ Собственный API</button>
+      <button id="localAiRecoveryRetry" type="button" onclick="PAXLocalAI.retry()">🔄 Обновить модель</button>
+      <button id="localAiRecoveryRepair" type="button" onclick="PAXLocalAI.repairFromSettings()">🛠 Удалить модель и скачать заново</button>
     </div>
   </div>
 </div>
@@ -16878,10 +16879,11 @@ window.OFF = { hostMake: hostMake, hostAccept: hostAccept, joinMake: joinMake, c
   #game .left-panel .tab-content.active{display:block}
 
   /* Нижняя навигация: карта и пять разделов */
-  .vs-bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:2550;height:calc(62px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:#0f0c08;border-top:1px solid var(--border)}
+  .vs-bnav{display:none;position:fixed;left:0;right:0;bottom:0;z-index:2550;height:calc(62px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:#0f0c08;border-top:1px solid var(--border)}
   .vs-bnav button{flex:1 1 0;min-width:0;background:none;border:0;border-radius:0;color:var(--dim);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;padding:4px 0;cursor:pointer}
   .vs-bnav button i{font-style:normal;font-size:19px;line-height:1}
   .vs-bnav button.active{color:var(--accent)}
+  .vs-bnav.vs-on{display:flex}
   .vs-bnav button.has-new::after{content:'';position:absolute}
 }
 @media (min-width:801px){ .vs-bnav{display:none!important} }
@@ -17092,6 +17094,10 @@ window.OFF = { hostMake: hostMake, hostAccept: hostAccept, joinMake: joinMake, c
   function h1(tag,text){ var e=document.createElement(tag); e.textContent=text; return e; }
   document.body.appendChild(bnav);
   var mapOn=false;
+  /* Нижняя панель видна только во время партии (#game.active), а не на экране входа */
+  function syncNav(){ bnav.classList.toggle('vs-on', !!(gameEl&&gameEl.classList.contains('active'))); }
+  if(gameEl&&window.MutationObserver) new MutationObserver(syncNav).observe(gameEl,{attributes:true,attributeFilter:['class']});
+  syncNav();
   function setNavActive(id){
     Array.prototype.forEach.call(bnav.children,function(b){ b.classList.toggle('active',b.dataset.nav===id); });
   }
