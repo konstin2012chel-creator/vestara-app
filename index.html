@@ -4233,7 +4233,6 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
       <button id="btn-tutorial" title="Обучение">📚</button>
       <button id="btn-friends" title="Друзья">👥</button>
       <button id="btn-settings" title="Настройки ИИ">⚙</button>
-      <button id="btn-edit" title="Редактор">📝</button>
       <button id="btn-save" title="Сохранить">💾</button>
       <button id="btn-reset" class="danger" title="Заново">↻</button>
     </div>
@@ -4443,16 +4442,6 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
   </div>
 </div>
 
-<div id="editorModal" class="modal hidden">
-  <div class="modal-content">
-    <h2>Редактор состояния</h2>
-    <textarea id="editorJson" rows="20" style="font-family:monospace;font-size:12px"></textarea>
-    <div class="btn-row">
-      <button class="danger" onclick="closeEditor()">Отмена</button>
-      <button class="primary" onclick="applyEditor()">✓ Применить</button>
-    </div>
-  </div>
-</div>
 
 <div id="totpModal" class="modal hidden">
   <div class="modal-content" style="max-width:440px">
@@ -9731,10 +9720,10 @@ var Tutorial = {
       text: 'Казна, армия, стабильность, технологии, престиж. Красное — плохо, зелёное — отлично, жёлтое — средне.' },
     { phase: 'game', target: '#news-ticker', title: '📰 Новости',
       text: 'Бегущая строка событий. Важные вести всплывают как экстренный выпуск в стиле газеты (до 2000) или планшета (после).' },
-    { phase: 'game', target: '.tabs', title: '📚 Вкладки',
-      text: 'Лог, Советник (ИИ-помощник), Тайные переговоры с министрами, Переписка, Дипломатия, Регионы, Новости и Заметки.' },
-    { phase: 'game', target: '.header-actions', title: '⚙️ Верхние кнопки',
-      text: '📚 обучение, 👥 друзья, ⚙ настройки ИИ, 📝 редактор состояния, 💾 сохранение, ↻ новая игра.' },
+    { phase: 'game', target: '.vs-groups, .tabs', title: '📚 Разделы',
+      text: 'Обзор (лог, новости, регионы, заметки), Дипломатия (переговоры, переписка, разведка), Армия, Экономика и Советник.' },
+    { phase: 'game', target: '.vs-menu-btn, .header-actions', title: '☰ Меню',
+      text: 'Обучение, друзья, настройки ИИ, сохранение и новая игра. Кнопка «Сделать ход» рядом подтверждает ход.' },
     { phase: 'game', title: '🎉 Готово!',
       text: 'Обучение завершено. Можно вызвать снова кнопкой 📚 в меню или в шапке игры. Удачи, государь!' }
   ],
@@ -9917,11 +9906,6 @@ document.addEventListener('DOMContentLoaded', function(){
     loadApiConfig();
     document.getElementById('settingsModal').classList.remove('hidden');
   });
-  document.getElementById('btn-edit').addEventListener('click', function(){
-    if (!G) return;
-    document.getElementById('editorJson').value = JSON.stringify(G, null, 2);
-    document.getElementById('editorModal').classList.remove('hidden');
-  });
   document.getElementById('btn-save').addEventListener('click', function(){
     if (!G) return;
     try {
@@ -10088,19 +10072,6 @@ window.copyRoomCode = function(){
   toast('Код скопирован: ' + c);
 };
 
-window.closeEditor = function(){ document.getElementById('editorModal').classList.add('hidden'); };
-window.applyEditor = function(){
-  try {
-    G = JSON.parse(document.getElementById('editorJson').value);
-    ensureAdvisor(); ensureChats(); ensureSecret();
-    if (!Array.isArray(G.mapMarkers)) G.mapMarkers = [];
-    if (!G.countryOwners) G.countryOwners = {};
-    document.getElementById('editorModal').classList.add('hidden');
-    render();
-    if (isMultiplayer && isHost) MP.broadcastState('game:state');
-    toast('Применено');
-  } catch(e){ toast('Ошибка JSON: ' + e.message); }
-};
 
 window.addEventListener('load', function(){
   var saved = null;
@@ -13041,456 +13012,6 @@ try{if(localStorage.getItem('paxai_panel_collapsed')==='1')apply(true);}catch(e)
   }, { passive: true });
 })();
 </script>
-<!-- PAX AI: DEVELOPER PANEL (только аккаунт KostBlad) -->
-<style>#btn-dev {
-  display:none
-}
- #devOpenBtn {
-  display:none
-}
- .dv-tabs {
-  display:flex;
-  flex-wrap:wrap;
-  gap:4px;
-  margin:10px 0 14px;
-  border-bottom:1px solid var(--border)
-}
- .dv-tab {
-  background:transparent;
-  border:none;
-  border-bottom:2px solid transparent;
-  border-radius:0;
-  color:var(--dim);
-  padding:8px 10px;
-  font-size:13px
-}
- .dv-tab.active {
-  color:var(--accent);
-  border-bottom-color:var(--accent)
-}
- .dv-grid {
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
-  gap:10px
-}
- .dv-grid label,.dv-lbl {
-  display:block;
-  font-size:11px;
-  text-transform:uppercase;
-  letter-spacing:1px;
-  color:var(--dim);
-  margin-bottom:4px
-}
- .dv-grid input,.dv-in {
-  width:100%
-}
- .dv-row {
-  display:flex;
-  gap:8px;
-  align-items:center;
-  margin:8px 0;
-  flex-wrap:wrap
-}
- .dv-row>input {
-  flex:1;
-  min-width:120px
-}
- .dv-sec {
-  font-size:11px;
-  text-transform:uppercase;
-  letter-spacing:2px;
-  color:var(--dim);
-  margin:18px 0 8px;
-  font-family:var(--sans)
-}
- .dv-list {
-  max-height:260px;
-  overflow-y:auto;
-  border:1px solid var(--border);
-  border-radius:6px
-}
- .dv-item {
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:8px;
-  padding:6px 10px;
-  border-bottom:1px solid var(--border);
-  font-size:12px
-}
- .dv-item:last-child {
-  border-bottom:none
-}
- .dv-item input[type=number] {
-  width:80px;
-  padding:4px 6px
-}
- .dv-item.click {
-  cursor:pointer
-}
- .dv-item.click:hover {
-  background:var(--elev)
-}
- .dv-note {
-  font-size:12px;
-  color:var(--dim);
-  line-height:1.5;
-  margin:6px 0
-}
- .dv-warn {
-  padding:8px 10px;
-  border:1px solid #e08a3c;
-  background:rgba(224,138,60,.12);
-  color:#e08a3c;
-  border-radius:6px;
-  font-size:12px;
-  margin-bottom:10px
-}
- .dv-tag {
-  font-size:10px;
-  padding:2px 6px;
-  border-radius:3px;
-  background:var(--elev);
-  color:var(--dim)
-}
- .dv-tag.on {
-  background:rgba(82,192,122,.18);
-  color:var(--success)
-}
- #dvJson {
-  width:100%;
-  height:130px;
-  font-family:monospace;
-  font-size:11px
-}
- .dv-kv {
-  display:grid;
-  grid-template-columns:170px 1fr;
-  gap:4px 10px;
-  font-size:12px
-}
- .dv-kv b {
-  color:var(--dim);
-  font-weight:normal
-}
-</style>
-
-<div id="devModal" class="modal hidden">
-  <div class="modal-content" style="max-width:780px">
-    <div style="display:flex;align-items:center;gap:10px">
-      <h2 style="flex:1;margin:0">🛠 Панель разработчика</h2>
-      <span class="dv-tag on" id="dvWho"></span>
-    </div>
-    <div class="dv-tabs" id="dvTabs">
-      <button class="dv-tab active" data-dv="state">Состояние</button>
-      <button class="dv-tab" data-dv="rel">Отношения</button>
-      <button class="dv-tab" data-dv="terr">Территории</button>
-      <button class="dv-tab" data-dv="tools">Инструменты</button>
-      <button class="dv-tab" data-dv="acc">Аккаунты</button>
-      <button class="dv-tab" data-dv="net">Онлайн и коды</button>
-      <button class="dv-tab" data-dv="info">Инфо</button>
-    </div>
-    <div id="dvBody"></div>
-    <div class="btn-row"><button class="primary" onclick="PAX_DEV.close()">Закрыть</button></div>
-  </div>
-</div>
-
-<script>
-(function(){
-var DEV_NICK='KostBlad';
-var tab='state';
-
-function isDev(){
-  return !!(typeof Auth!=='undefined' && Auth && typeof Auth.current==='string' &&
-    Auth.current.toLowerCase()===DEV_NICK.toLowerCase() && !Auth.isGuest &&
-    Auth.users && Auth.users[Auth.current]);
-}
-function requireDev(){
-  if(isDev()) return true;
-  try{ toast('Панель доступна только аккаунту '+DEV_NICK); }catch(e){}
-  return false;
-}
-function $(id){ return document.getElementById(id); }
-function num(id){ var v=Number($(id).value); return isFinite(v)?v:null; }
-function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
-function canMut(){
-  if(!requireDev()) return false;
-  if(typeof G==='undefined'||!G){ toast('Нет активной игры'); return false; }
-  if(isMultiplayer&&!isHost){ toast('Вы клиент мультиплеера — менять состояние может только хост'); return false; }
-  return true;
-}
-function done(msg){
-  try{ render(); }catch(e){ console.warn('[DEV] render',e); }
-  try{ persistPax(); }catch(e){}
-  if(isMultiplayer&&isHost){ try{ MP.broadcastState('game:state'); }catch(e){} }
-  toast(msg||'Готово'); draw();
-}
-function dl(name,text,mime){
-  var a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([text],{type:mime||'application/json'}));
-  a.download=name; document.body.appendChild(a); a.click();
-  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
-}
-
-/* ---------- логика ---------- */
-function setOwner(region,owner){
-  if(!G.countryOwners) G.countryOwners={};
-  if(!G.occupied) G.occupied={};
-  var en=null; try{ en=findCanonicalName(region); }catch(e){}
-  G.countryOwners[region]=owner; G.countryOwners[region.toLowerCase()]=owner;
-  try{ G.occupied[enOf(region)]=owner; }catch(e){}
-  if(en){ G.countryOwners[en]=owner; G.countryOwners[en.toLowerCase()]=owner; }
-  try{ if(RU_NAMES[region]) G.countryOwners[RU_NAMES[region]]=owner; }catch(e){}
-  var f=false;
-  (G.regions||[]).forEach(function(r){ if(r.name===region){ r.owner=owner; f=true; } });
-  if(!f){ if(!G.regions) G.regions=[]; G.regions.push({name:region,owner:owner}); }
-}
-function applyState(){
-  if(!canMut()) return;
-  ['treasury','military','stability','technology','prestige'].forEach(function(k){
-    var v=num('dv-'+k); if(v===null) return;
-    G.stats[k]= k==='treasury' ? Math.round(v) : clamp(Math.round(v),0,100);
-  });
-  var u=num('dv-unrest');
-  if(u!==null){ Unrest.ensure(G); G.unrest.level=clamp(Math.round(u),0,100); G.unrest.stage=Unrest.stageFor(G.unrest.level).id; }
-  var d=$('dv-date').value.trim();
-  if(d){ if(!/^\d{4}-\d{2}(-\d{2})?$/.test(d)){ toast('Дата: формат ГГГГ-ММ'); return; } G.date=d; }
-  var t=num('dv-turn'); if(t!==null&&t>=1) G.turn=Math.round(t);
-  done('Состояние обновлено');
-}
-function applyRel(){
-  if(!canMut()) return;
-  var n=0;
-  document.querySelectorAll('#dvBody [data-rel]').forEach(function(i){
-    var v=Number(i.value); if(!isFinite(v)) return;
-    G.relations[i.getAttribute('data-rel')]=clamp(Math.round(v),-100,100); n++;
-  });
-  done('Отношения обновлены: '+n);
-}
-function bulkRel(){
-  if(!canMut()) return;
-  var v=num('dvBulk'); if(v===null){ toast('Введите число'); return; }
-  v=clamp(Math.round(v),-100,100);
-  Object.keys(G.relations||{}).forEach(function(k){ G.relations[k]=v; });
-  done('Все отношения = '+v);
-}
-function giveTerr(){
-  if(!canMut()) return;
-  var r=$('dvReg').value.trim(), o=$('dvOwn').value.trim();
-  if(!r||!o){ toast('Укажите регион и владельца'); return; }
-  setOwner(r,o);
-  try{ if(typeof geoLayer!=='undefined'&&geoLayer) renderMapColors(); }catch(e){ console.warn(e); }
-  try{ renderOccupation(); }catch(e){}
-  done(r+' → '+o);
-}
-function runAi(){
-  if(!canMut()) return;
-  var t=$('dvJson').value.trim(); if(!t) return;
-  var res; try{ res=JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim()); }catch(e){ toast('Невалидный JSON: '+e.message); return; }
-  try{ applyResponseDataCore(res); }catch(e){ toast('Ошибка применения: '+e.message); console.error(e); return; }
-  done('JSON-ответ применён');
-}
-function addNews(){
-  if(!canMut()) return;
-  var t=$('dvNews').value.trim(); if(!t) return;
-  G.news.unshift({id:'dev_'+Date.now(),date:G.date,text:t,type:'general'});
-  if(G.news.length>40) G.news.length=40;
-  $('dvNews').value=''; done('Новость добавлена');
-}
-function exportState(){
-  if(!requireDev()) return;
-  if(!G){ toast('Нет активной игры'); return; }
-  dl('pax-state-'+(G.scenario||'')+'-t'+G.turn+'.json',JSON.stringify(G,null,2));
-}
-function importState(){
-  if(!canMut()) return;
-  var t=$('dvJson').value.trim(); if(!t) return;
-  var o; try{ o=JSON.parse(t); }catch(e){ toast('Невалидный JSON: '+e.message); return; }
-  if(!o||typeof o!=='object'||!o.stats||!o.relations||!o.player){ toast('Это не состояние игры (нужны stats, relations, player)'); return; }
-  if(!confirm('Заменить текущее состояние игры импортированным?')) return;
-  G=o; try{ Unrest.ensure(G); }catch(e){}
-  try{ if(typeof geoLayer!=='undefined'&&geoLayer) renderMapColors(); }catch(e){}
-  done('Состояние импортировано');
-}
-function wipe(what){
-  if(!requireDev()) return;
-  if(what==='markers'){ if(!canMut()) return; G.mapMarkers=[]; done('Метки очищены'); return; }
-  if(what==='log'){ if(!canMut()) return; if(!confirm('Очистить журнал?')) return; G.log=[]; done('Журнал очищен'); return; }
-  if(what==='news'){ if(!canMut()) return; G.news=[]; done('Новости очищены'); return; }
-  if(what==='save'){ if(!confirm('Удалить автосохранение игры?')) return; try{ localStorage.removeItem('paxai_save'); localStorage.removeItem('paxai_room_snapshot'); }catch(e){} toast('Сохранение удалено'); draw(); return; }
-  if(what==='tutorial'){ try{ localStorage.removeItem('paxai_tutorial_done'); }catch(e){} toast('Обучение будет показано снова'); }
-}
-function resetTotp(nick){
-  if(!requireDev()) return;
-  var u=Auth.users[nick]; if(!u||!u.totp) return;
-  if(!confirm('Сбросить Google Authenticator у '+nick+'?')) return;
-  delete u.totp; Auth.save(); toast('2FA сброшена: '+nick); draw();
-}
-function delUser(nick){
-  if(!requireDev()) return;
-  if(String(nick).toLowerCase()===DEV_NICK.toLowerCase() || nick===Auth.current){ toast('Нельзя удалить аккаунт разработчика'); return; }
-  if(!confirm('Удалить аккаунт '+nick+' и список его друзей?')) return;
-  delete Auth.users[nick]; try{ localStorage.removeItem('paxai_friends_'+nick); localStorage.removeItem('paxai_bans_'+nick); }catch(e){}
-  Auth.save(); toast('Удалён: '+nick); draw();
-}
-function clearGuests(){
-  if(!requireDev()) return;
-  var n=Object.keys(Auth.guests||{}).filter(function(g){ return g!==Auth.current; });
-  if(!n.length){ toast('Гостей нет'); return; }
-  if(!confirm('Удалить гостей: '+n.length+'?')) return;
-  n.forEach(function(g){ delete Auth.guests[g]; try{ localStorage.removeItem('paxai_friends_'+g); }catch(e){} });
-  Auth.save(); toast('Гости удалены'); draw();
-}
-
-/* ---------- отрисовка вкладок ---------- */
-function kb(s){ return (s.length/1024).toFixed(1)+' КБ'; }
-function lsSize(){ var t=0; try{ for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); t+=k.length+(localStorage.getItem(k)||'').length; } }catch(e){} return t; }
-
-function tState(){
-  if(!G) return '<div class="dv-note">Нет активной игры. Запустите партию — тогда здесь можно менять состояние. Вкладки «Аккаунты» и «Инфо» работают и без игры.</div>';
-  Unrest.ensure(G);
-  var s=G.stats;
-  function f(k,l,v,mx){ return '<div><label>'+l+'</label><input type="number" id="dv-'+k+'" value="'+v+'"'+(mx?' min="0" max="100"':'')+'></div>'; }
-  return mpWarn()+
-   '<div class="dv-note">Страна: <b style="color:var(--text)">'+escapeHtml(G.player)+'</b> · сценарий '+escapeHtml(G.scenario||'—')+' · сложность '+escapeHtml(G.difficulty||'—')+'</div>'+
-   '<div class="dv-grid">'+f('treasury','💰 Казна',s.treasury,false)+f('military','⚔️ Армия',s.military,true)+f('stability','🏛 Стабильность',s.stability,true)+
-   f('technology','⚙️ Технологии',s.technology,true)+f('prestige','⭐ Престиж',s.prestige,true)+f('unrest','🔥 Недовольство',G.unrest.level,true)+'</div>'+
-   '<div class="dv-grid" style="margin-top:10px"><div><label>📅 Дата (ГГГГ-ММ)</label><input type="text" id="dv-date" value="'+escapeHtml(G.date)+'"></div>'+
-   '<div><label>⏱ Ход</label><input type="number" id="dv-turn" min="1" value="'+G.turn+'"></div></div>'+
-   '<div class="btn-row"><button class="primary" onclick="PAX_DEV.applyState()">Применить</button></div>';
-}
-function tRel(){
-  if(!G) return tState();
-  var keys=Object.keys(G.relations||{}).sort(function(a,b){ return G.relations[b]-G.relations[a]; });
-  return mpWarn()+
-   '<div class="dv-row"><input type="number" id="dvBulk" placeholder="Значение −100…100"><button onclick="PAX_DEV.bulkRel()">Все = значение</button></div>'+
-   '<div class="dv-list">'+(keys.map(function(k){
-     return '<div class="dv-item"><span>'+escapeHtml(k)+'</span><input type="number" min="-100" max="100" data-rel="'+escapeHtml(k)+'" value="'+G.relations[k]+'"></div>';
-   }).join('')||'<div class="dv-item">Нет данных</div>')+'</div>'+
-   '<div class="btn-row"><button class="primary" onclick="PAX_DEV.applyRel()">Применить отношения</button></div>';
-}
-function tTerr(){
-  if(!G) return tState();
-  var regs=(G.regions||[]).map(function(r){ return r.name; });
-  var owners=Object.keys(G.relations||{}); if(owners.indexOf(G.player)<0) owners.unshift(G.player);
-  owners.push('нейтрально');
-  return mpWarn()+
-   '<div class="dv-note">Передача региона/страны новому владельцу — те же ключи, что использует ИИ при аннексии.</div>'+
-   '<div class="dv-row"><input id="dvReg" list="dvRegList" placeholder="Регион или страна"><input id="dvOwn" list="dvOwnList" placeholder="Новый владелец" value="'+escapeHtml(G.player)+'">'+
-   '<button class="primary" onclick="PAX_DEV.giveTerr()">Передать</button></div>'+
-   '<datalist id="dvRegList">'+regs.map(function(r){ return '<option value="'+escapeHtml(r)+'">'; }).join('')+'</datalist>'+
-   '<datalist id="dvOwnList">'+owners.map(function(r){ return '<option value="'+escapeHtml(r)+'">'; }).join('')+'</datalist>'+
-   '<div class="dv-sec">Регионы сценария</div><div class="dv-list">'+
-   ((G.regions||[]).map(function(r){
-     return '<div class="dv-item click" data-pick="'+escapeHtml(r.name)+'"><span>'+escapeHtml(r.name)+'</span><span style="color:'+countryColor(r.owner)+'">'+escapeHtml(r.owner)+'</span></div>';
-   }).join('')||'<div class="dv-item">Пусто</div>')+'</div>';
-}
-function tTools(){
-  var inGameBlock=G?
-   '<div class="dv-sec">Игра</div>'+
-   '<div class="dv-row"><button onclick="PAX_DEV.wipe(\'markers\')">🧹 Метки</button><button onclick="PAX_DEV.wipe(\'news\')">Очистить новости</button><button class="danger" onclick="PAX_DEV.wipe(\'log\')">Очистить журнал</button></div>'+
-   '<div class="dv-row"><input id="dvNews" placeholder="Текст новости…"><button onclick="PAX_DEV.addNews()">+ Новость</button></div>':'';
-  return mpWarn()+inGameBlock+
-   '<div class="dv-sec">JSON (ответ ИИ / состояние игры)</div>'+
-   '<textarea id="dvJson" placeholder="Вставьте JSON: ответ ИИ (changes, relations, territory, events…) или полное состояние игры для импорта"></textarea>'+
-   '<div class="dv-row"><button class="primary" onclick="PAX_DEV.runAi()">▶ Применить как ответ ИИ</button><button onclick="PAX_DEV.importState()">⬆ Импорт состояния</button><button onclick="PAX_DEV.exportState()">⬇ Экспорт состояния</button></div>'+
-   '<div class="dv-sec">Данные и диагностика</div>'+
-   '<div class="dv-row"><button onclick="PAX_DEV.openQA()">🧪 Тестировщик</button><button onclick="PAX_DEV.wipe(\'tutorial\')">Сбросить обучение</button><button class="danger" onclick="PAX_DEV.wipe(\'save\')">Удалить автосохранение</button></div>';
-}
-function tAcc(){
-  var users=Auth.users||{}, names=Object.keys(users);
-  var rows=names.map(function(n){
-    var u=users[n], on=u.totp&&u.totp.enabled;
-    return '<div class="dv-item"><span><b>'+escapeHtml(n)+'</b> <span class="dv-tag">'+(u.created?new Date(u.created).toLocaleDateString('ru-RU'):'—')+'</span> '+
-      '<span class="dv-tag'+(on?' on':'')+'">2FA '+(on?'вкл ('+(u.totp.recovery||[]).length+' рез.)':'выкл')+'</span></span><span>'+
-      (on?'<button data-totp="'+escapeHtml(n)+'" style="padding:4px 8px;font-size:12px">Сбросить 2FA</button> ':'')+
-      (n!==DEV_NICK?'<button class="danger" data-deluser="'+escapeHtml(n)+'" style="padding:4px 8px;font-size:12px">✕</button>':'')+'</span></div>';
-  }).join('');
-  var gc=Object.keys(Auth.guests||{}).length;
-  return '<div class="dv-note">Аккаунты хранятся локально в этом браузере (localStorage/IndexedDB), а не в общем облачном профиле. Для переноса используйте резервную копию аккаунтов.</div>'+
-    '<div class="dv-list">'+(rows||'<div class="dv-item">Нет аккаунтов</div>')+'</div>'+
-    '<div class="dv-row" style="margin-top:12px"><span class="dv-note" style="flex:1">Гостей на устройстве: '+gc+'</span><button onclick="PAX_DEV.clearGuests()">Удалить гостей</button></div>';
-}
-function tInfo(){
-  var rows=[['Аккаунт',Auth.current],['Режим',G?(isMultiplayer?(isHost?'мультиплеер (хост)':'мультиплеер (клиент)'):'одиночная'):'нет игры']];
-  if(G){
-    rows.push(['Страна',G.player],['Сценарий',G.scenario],['Дата / ход',G.date+' / '+G.turn],['Сложность',G.difficulty],
-      ['Стран в отношениях',Object.keys(G.relations||{}).length],['Регионов',(G.regions||[]).length],
-      ['Записей журнала',(G.log||[]).length],['Новостей',(G.news||[]).length],['Меток на карте',(G.mapMarkers||[]).length],
-      ['Размер состояния',kb(JSON.stringify(G))]);
-  }
-  rows.push(['localStorage',(lsSize()/1024).toFixed(0)+' КБ из ~5000 КБ']);
-  try{ if(Net&&Net.peer) rows.push(['Peer ID',Net.peer.id||'—'],['Код комнаты',Net.roomCode||'—']); }catch(e){}
-  try{ if(window.PAX_QA) rows.push(['QA: ошибок в журнале',PAX_QA.errors().length]); }catch(e){}
-  rows.push(['Крипто (WebCrypto)',(window.crypto&&crypto.subtle)?'доступно':'недоступно'],['User-Agent',navigator.userAgent.slice(0,70)]);
-  return '<div class="dv-kv">'+rows.map(function(r){ return '<b>'+escapeHtml(r[0])+'</b><span>'+escapeHtml(String(r[1]))+'</span>'; }).join('')+'</div>'+
-    '<div class="dv-note" style="margin-top:14px">Глобальные объекты для консоли: <code>G</code>, <code>Auth</code>, <code>Net</code>, <code>MP</code>, <code>PAX_QA</code>, <code>PAX_DEV</code>.</div>';
-}
-function tNet(){ return window.VS_NET?VS_NET.devHTML():'<div class="dv-note">Модуль статистики не загружен</div>'; }
-function mpWarn(){
-  return (G&&isMultiplayer&&!isHost)?'<div class="dv-warn">Вы клиент мультиплеера: изменения заблокированы, чтобы не рассинхронизировать партию.</div>':
-    (G&&isMultiplayer&&isHost?'<div class="dv-warn">Вы хост: изменения сразу рассылаются всем игрокам.</div>':'');
-}
-
-function draw(){
-  var m=$('devModal'); if(!m||m.classList.contains('hidden')) return;
-  var fn={state:tState,rel:tRel,terr:tTerr,tools:tTools,acc:tAcc,net:tNet,info:tInfo}[tab]||tState;
-  var keep=$('dvJson')?$('dvJson').value:'';
-  $('dvBody').innerHTML=fn();
-  if(tab==='net'&&window.VS_NET) VS_NET.bind($('dvBody'));
-  if($('dvJson')&&keep) $('dvJson').value=keep;
-  document.querySelectorAll('#dvTabs .dv-tab').forEach(function(b){ b.classList.toggle('active',b.getAttribute('data-dv')===tab); });
-  $('dvWho').textContent=Auth.current||'';
-}
-
-function open(){
-  if(!requireDev()) return;
-  var modal=$('devModal');
-  if(!modal){ toast('Панель разработчика не найдена в HTML'); return; }
-  modal.classList.remove('hidden'); draw();
-}
-function close(){ $('devModal').classList.add('hidden'); }
-
-/* ---------- установка кнопок и делегирование событий ---------- */
-$('dvTabs').addEventListener('click',function(e){
-  var b=e.target.closest('.dv-tab'); if(!b) return;
-  tab=b.getAttribute('data-dv'); draw();
-});
-$('dvBody').addEventListener('click',function(e){
-  var p=e.target.closest('[data-pick]'); if(p){ $('dvReg').value=p.getAttribute('data-pick'); return; }
-  var t=e.target.closest('[data-totp]'); if(t){ resetTotp(t.getAttribute('data-totp')); return; }
-  var d=e.target.closest('[data-deluser]'); if(d){ delUser(d.getAttribute('data-deluser')); }
-});
-$('devModal').addEventListener('mousedown',function(e){ if(e.target===this) close(); });
-document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&!$('devModal').classList.contains('hidden')) close(); });
-
-function install(){
-  var h=document.querySelector('.header-actions');
-  if(h&&!$('btn-dev')){
-    var b=document.createElement('button'); b.id='btn-dev'; b.title='Панель разработчика · только KostBlad'; b.setAttribute('aria-label','Панель разработчика · только KostBlad'); b.textContent='🛠';
-    b.onclick=open; h.insertBefore(b,h.firstChild);
-  }
-  var lo=document.querySelector('#setup button[onclick="Auth.logout()"]');
-  if(lo&&!$('devOpenBtn')){
-    var s=document.createElement('button'); s.id='devOpenBtn'; s.textContent='🛠 Панель разработчика'; s.setAttribute('aria-label','Панель разработчика · только KostBlad');
-    s.style.cssText='width:100%;margin-top:8px;padding:10px;font-size:12px;background:transparent';
-    s.onclick=open; lo.parentNode.insertBefore(s,lo);
-  }
-}
-function sync(){
-  var ok=isDev();
-  var b=$('btn-dev'); if(b) b.style.display=ok?'inline-flex':'none';
-  var s=$('devOpenBtn'); if(s) s.style.display=ok?'block':'none';
-  var m=$('devModal'); if(!ok&&m&&!m.classList.contains('hidden')) close();
-}
-install(); sync(); setInterval(sync,1000);
-
-window.PAX_DEV={open:open,close:close,applyState:applyState,applyRel:applyRel,bulkRel:bulkRel,giveTerr:giveTerr,runAi:runAi,
-  addNews:addNews,importState:importState,exportState:exportState,wipe:wipe,clearGuests:clearGuests,
-  status:function(){return {target:DEV_NICK,current:(typeof Auth!=='undefined'?Auth.current:null),authorized:isDev(),accountExists:!!(typeof Auth!=='undefined'&&Auth.users&&Object.keys(Auth.users).some(function(n){return n.toLowerCase()===DEV_NICK.toLowerCase();}))};},
-  openQA:function(){ if(!requireDev()) return; var q=$('btn-qa'); if(q){ close(); q.click(); } else toast('Тестировщик недоступен'); }};
-})();
-</script>
 
 <!-- PAX AI v2: дизайн + государство (экономика, армия, решения) -->
 <style>:root {
@@ -15278,152 +14799,6 @@ function init(){mkStrip();var row=document.querySelector('#action-view .action-r
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 </script>
-<!--VS-DEV-START-->
-<style id="vestara-dev-css">
-#dv-btn{position:fixed;left:10px;bottom:10px;z-index:99990;width:38px;height:38px;border-radius:50%;padding:0;font-size:17px;background:#1c160e;border:1px solid var(--accent);box-shadow:0 4px 16px rgba(0,0,0,.6);opacity:.55}
-#dv-btn:hover,#dv-btn.err{opacity:1}#dv-btn.err{border-color:var(--danger);box-shadow:0 0 14px rgba(184,72,77,.7)}
-#dv{position:fixed;top:0;right:0;bottom:0;width:min(500px,100vw);z-index:99995;background:#100d09;border-left:1px solid var(--accent);box-shadow:-12px 0 40px rgba(0,0,0,.7);transform:translateX(105%);transition:transform .35s var(--vs-ease);display:flex;flex-direction:column;font-size:12.5px}
-#dv.open{transform:none}
-#dv header{all:unset;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--vs-gold-line);background:#17120b}
-#dv header b{font-family:var(--vs-display);letter-spacing:.14em;color:var(--accent2);flex:1}
-#dv-tabs{display:flex;gap:4px;padding:6px;overflow-x:auto;border-bottom:1px solid var(--border);scrollbar-width:none}
-#dv-tabs button{white-space:nowrap;font-size:12px;padding:5px 10px;border-radius:999px}#dv-tabs button.on{background:rgba(201,164,91,.18);border-color:var(--accent);color:var(--accent2)}
-#dv-body{flex:1;overflow:auto;padding:10px 12px 40px}
-#dv h4{font-family:var(--vs-display);letter-spacing:.1em;color:var(--accent2);margin:14px 0 6px;font-size:12px}
-#dv .r{display:flex;gap:6px;align-items:center;margin:4px 0;flex-wrap:wrap}#dv .r>label{flex:0 0 108px;color:#c8b98f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#dv input[type=range]{flex:1;min-width:80px;padding:0;accent-color:#c9a45b}#dv input[type=number],#dv input[type=text],#dv select{padding:4px 6px;font-size:12px;min-width:0}#dv input[type=number]{width:78px}
-#dv button{font-size:11.5px;padding:4px 9px;min-height:0!important}
-#dv textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;min-height:120px;width:100%;line-height:1.4;white-space:pre}
-#dv pre{background:#0a0806;border:1px solid var(--border);border-radius:6px;padding:8px;overflow:auto;max-height:260px;font-size:11px;white-space:pre-wrap;word-break:break-word}
-#dv .k{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;margin:6px 0}#dv .m{background:rgba(255,240,205,.04);border:1px solid var(--border);border-radius:6px;padding:6px 8px}#dv .m b{display:block;color:var(--accent2);font-size:15px}
-#dv .warn{background:rgba(184,72,77,.15);border:1px solid var(--danger);border-radius:6px;padding:6px 8px;margin:6px 0}#dv .l-error{color:#ff8d92}#dv .l-warn{color:#f0c36a}#dv .dim{color:var(--dim)}
-body.dv-outline *{outline:1px solid rgba(231,199,125,.28)!important}
-@media(max-width:600px){#dv .r>label{flex-basis:90px}}
-</style>
-<div id="dv"><header><b>🛠 DEV PANEL</b><span class="dim" id="dv-fps"></span><button id="dv-undo" title="Откат (Ctrl+Z)">↶</button><button id="dv-x">✕</button></header><div id="dv-tabs"></div><div id="dv-body"></div></div>
-<button id="dv-btn" title="Панель разработчика (F9)" style="display:none">🛠</button>
-<script>
-(function(){
-if(window.VS_DEV)return;
-var $=function(i){return document.getElementById(i)},esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
-var D={tab:'player',freeze:{},god:false,undo:[],logs:[],errs:0,hist:[],q:'',rq:'',sq:'',out:'',sim:'',fps:0};
-var hasG=function(){return typeof G!=='undefined'&&G};
-var toastF=function(m){try{toast(m)}catch(e){console.info(m)}};
-/* ---- console capture ---- */
-['log','info','warn','error'].forEach(function(t){var o=console[t];console[t]=function(){try{D.logs.push({t:t,ts:Date.now(),m:[].map.call(arguments,function(a){try{return typeof a==='string'?a:(a&&a.stack)||JSON.stringify(a)}catch(e){return String(a)}}).join(' ').slice(0,600)});if(D.logs.length>400)D.logs.shift();if(t==='error'){D.errs++;$('dv-btn')&&$('dv-btn').classList.add('err')}}catch(e){}return o.apply(console,arguments)}});
-addEventListener('error',function(e){console.error('[window.onerror] '+e.message+' @'+(e.filename||'').split('/').pop()+':'+e.lineno)});
-addEventListener('unhandledrejection',function(e){console.error('[unhandledrejection] '+(e.reason&&(e.reason.message||e.reason)))});
-/* ---- state helpers ---- */
-function snap(){if(!hasG())return;try{D.undo.push(JSON.stringify(G));if(D.undo.length>30)D.undo.shift()}catch(e){}}
-function commit(msg){try{if(typeof renderMapColors==='function')renderMapColors();if(typeof renderMapMarkers==='function')renderMapMarkers();render();if(typeof persistPax==='function')persistPax();if(typeof isMultiplayer!=='undefined'&&isMultiplayer&&typeof isHost!=='undefined'&&isHost&&window.MP)MP.broadcastState('game:state')}catch(e){console.error('[dev commit]',e)}if(msg)toastF('🛠 '+msg);draw()}
-function undo(){if(!D.undo.length)return toastF('Нечего откатывать');try{G=JSON.parse(D.undo.pop());commit('Откат выполнен')}catch(e){toastF('Ошибка отката')}}
-function pget(p){return p.split('.').filter(Boolean).reduce(function(o,k){return o==null?o:o[k]},G)}
-function pset(p,v){var ks=p.split('.').filter(Boolean),o=G;for(var i=0;i<ks.length-1;i++){if(o[ks[i]]==null||typeof o[ks[i]]!=='object')o[ks[i]]={};o=o[ks[i]]}o[ks[ks.length-1]]=v}
-function addMonths(n){var m=String(G.date).match(/^(\d{4})-(\d{1,2})/);if(!m)return false;var t=(+m[1])*12+(+m[2]-1)+n,y=Math.floor(t/12),mo=t%12+1;G.date=y+'-'+String(mo).padStart(2,'0')+String(G.date).slice(m[0].length);return true}
-function walk(o,p,out,q,d){if(out.length>=120||d>7||o==null)return;if(typeof o==='object'){for(var k in o){var np=p?p+'.'+k:k;if(typeof o[k]!=='object'&&(np.toLowerCase().indexOf(q)>=0||String(o[k]).toLowerCase().indexOf(q)>=0))out.push([np,o[k]]);walk(o[k],np,out,q,d+1)}}}
-/* god mode / freeze: enforced on every render */
-var _r=window.render;if(typeof _r==='function')window.render=function(){try{if(hasG()){for(var k in D.freeze)if(G.stats&&k in G.stats)G.stats[k]=D.freeze[k];if(D.god&&G.stats){for(var s in G.stats)G.stats[s]=s==='treasury'?Math.max(G.stats[s],999999):100;if(G.unrest)G.unrest.level=0}}}catch(e){}return _r.apply(this,arguments)};
-/* ---- presets ---- */
-var P=[['📈 Экономический бум',{changes:{treasury:900,prestige:3},narrative:'[DEV] Экономический бум.',events:[{type:'economy',text:'Рекордный рост экономики.'}]}],
-['💥 Финансовый кризис',{changes:{treasury:-1400,stability:-8},narrative:'[DEV] Финансовый кризис.',events:[{type:'economy',text:'Биржевой крах, паника на рынках.'}]}],
-['🏆 Победоносная кампания',{changes:{military:5,prestige:10,stability:3},narrative:'[DEV] Победа на фронте.',events:[{type:'war',text:'Армия одержала решающую победу.'}]}],
-['🔥 Мятеж',{changes:{stability:-15,military:-4},narrative:'[DEV] Вспыхнул мятеж.',events:[{type:'unrest',text:'Волнения охватили столицу.'}]}],
-['🔬 Научный прорыв',{changes:{technology:8,prestige:2},narrative:'[DEV] Научный прорыв.',events:[{type:'tech',text:'Учёные совершили открытие.'}]}],
-['🕊 Дипломатический успех',{changes:{prestige:5,stability:2},narrative:'[DEV] Успешные переговоры.',events:[{type:'diplomacy',text:'Подписан важный договор.'}]}],
-['🕵 Донесение разведки',{narrative:'[DEV] Разведданные.',events:[{type:'intel',text:'Агенты сообщают о передвижении войск у границы.'}]}]];
-var TABS=[['player','👤 Игрок'],['rel','🤝 Дипломатия'],['map','🗺 Карта'],['turn','⏱ Ходы'],['state','🧬 Состояние'],['con','⌨ Консоль'],['sys','📊 Система'],['ai','🌐 ИИ-мир'],['net','📈 Онлайн и коды']];
-/* ---- tabs ---- */
-function row(l,inner){return'<div class="r"><label title="'+esc(l)+'">'+esc(l)+'</label>'+inner+'</div>'}
-function tPlayer(){var h='',S=G.stats;for(var k in S){var big=k==='treasury';h+=row(k,(big?'':'<input type=range min=0 max=100 value="'+S[k]+'" data-sl="'+k+'">')+'<input type=number value="'+S[k]+'" data-st="'+k+'"><label style="flex:0 0 auto" title="Заморозить"><input type=checkbox data-fz="'+k+'" '+(k in D.freeze?'checked':'')+'>❄</label>')}
- if(G.unrest)h+=row('unrest.level','<input type=range min=0 max=100 value="'+G.unrest.level+'" data-p="unrest.level"><input type=number value="'+G.unrest.level+'" data-p="unrest.level">');
- return h+'<h4>БЫСТРЫЕ ЧИТЫ</h4><div class=r><button data-a="t1k">💰 +1 000</button><button data-a="t10k">💰 +10 000</button><button data-a="t100k">💰 +100 000</button><button data-a="all100">Всё = 100</button><button data-a="all50">Всё = 50</button><button data-a="unr0">Народ спокоен</button><button data-a="god">'+(D.god?'⚡ Режим бога: ВКЛ':'⚡ Режим бога')+'</button><button data-a="unfreeze">Снять заморозку</button></div>'+
- '<h4>ИГРОК / ВРЕМЯ</h4>'+row('Страна','<input type=text value="'+esc(G.player)+'" data-p="player" style="flex:1">')+row('Ход','<input type=number value="'+(G.turn||0)+'" data-p="turn">')+row('Дата','<input type=text value="'+esc(G.date)+'" data-p="date" style="flex:1">')+'<div class=r><button data-a="m1">+1 мес.</button><button data-a="m12">+1 год</button><button data-a="m120">+10 лет</button><button data-a="mm1">−1 мес.</button></div>'}
-function tRel(){var R=G.relations||{},ks=Object.keys(R).sort(function(a,b){return R[b]-R[a]}),h='<div class=r><input type=text placeholder="поиск" value="'+esc(D.rq)+'" data-q="rq" style="flex:1"><button data-a="rall100">Все +100</button><button data-a="rall-100">Все −100</button><button data-a="rall0">Все 0</button></div><div class=r><input type=text id=dv-nc placeholder="новая страна" style="flex:1"><button data-a="radd">+ добавить</button></div>';
- ks.filter(function(k){return k.toLowerCase().indexOf(D.rq.toLowerCase())>=0}).forEach(function(k){h+=row(k,'<input type=range min=-100 max=100 value="'+R[k]+'" data-rl="'+esc(k)+'"><input type=number value="'+R[k]+'" data-rn="'+esc(k)+'">')});return h}
-function tMap(){var rs=G.regions||[],q=D.sq.toLowerCase(),f=rs.filter(function(r){return(r.name+' '+r.owner).toLowerCase().indexOf(q)>=0}),own={};rs.forEach(function(r){own[r.owner]=(own[r.owner]||0)+1});
- var h='<div class=r><input type=text placeholder="поиск региона/владельца" value="'+esc(D.sq)+'" data-q="sq" style="flex:1"></div><div class=r><input type=text id=dv-ow placeholder="владелец" value="'+esc(G.player)+'" list=dv-ol style="flex:1"><datalist id=dv-ol>'+Object.keys(own).map(function(o){return'<option value="'+esc(o)+'">'}).join('')+'</datalist><button data-a="mset">Отдать все ('+f.length+')</button></div><div class=dim>Регионов: '+rs.length+' · сторон: '+Object.keys(own).length+' · countryOwners: '+Object.keys(G.countryOwners||{}).length+'</div>';
- f.slice(0,150).forEach(function(r){h+='<div class=r><label title="'+esc(r.name)+'">'+esc(r.name)+'</label><input type=text value="'+esc(r.owner)+'" data-ro="'+esc(r.name)+'" list=dv-ol style="flex:1"></div>'});return h+(f.length>150?'<div class=dim>…показано 150 из '+f.length+', уточните поиск</div>':'')}
-function tTurn(){var h='<h4>ИНЪЕКЦИЯ СОБЫТИЙ (без ИИ)</h4><div class=r>';P.forEach(function(p,i){h+='<button data-pr="'+i+'">'+p[0]+'</button>'});
- return h+'<button data-a="prand">🎲 Случайное</button></div><h4>СИМУЛЯЦИЯ ХОДОВ</h4><div class=r><input type=number id=dv-n value=10 min=1 max=100><button data-a="sim">▶ Прокрутить N ходов (случайные события)</button><button data-a="turn1">Ход +1 (тихо)</button></div><pre>'+esc(D.sim||'Симуляция показывает суммарный сдвиг показателей — удобно для проверки баланса.')+'</pre><h4>СВОЙ «ОТВЕТ ИИ» (JSON)</h4><textarea id=dv-inj>'+esc(D.inj||JSON.stringify({changes:{treasury:500,stability:-2},relations:{},events:[{type:'dev',text:'Тестовое событие'}],narrative:'Текст хода',interpreted_action:'dev',territory:[]},null,2))+'</textarea><div class=r><button data-a="inj">Применить как ответ ИИ</button></div>'}
-function tState(){var snaps=snapsGet(),h='<div class=r><button data-a="copy">📋 Копировать</button><button data-a="dl">⬇ Скачать .json</button><label class=dim style="flex:0 0 auto"><input type=file id=dv-file accept=".json" style="display:none"><button data-a="ul">⬆ Загрузить</button></label><button data-a="ajson">Применить правки</button></div><textarea id=dv-json style="min-height:200px">'+esc(JSON.stringify(G,null,1))+'</textarea>'+
- '<h4>ПУТЬ К ЗНАЧЕНИЮ</h4><div class=r><input type=text id=dv-pp placeholder="stats.treasury" style="flex:1"><button data-a="pget">get</button></div><div class=r><input type=text id=dv-pv placeholder=\'JSON-значение: 123 / "text" / {"a":1}\' style="flex:1"><button data-a="pset">set</button></div><h4>ПОИСК ПО ПОЛЯМ</h4><div class=r><input type=text value="'+esc(D.fq||'')+'" data-q="fq" placeholder="ключ или значение" style="flex:1"><button data-a="find">Найти</button></div><pre id=dv-fr>'+esc(D.fres||'')+'</pre>'+
- '<h4>СНИМКИ (localStorage)</h4><div class=r><input type=text id=dv-sn placeholder="имя снимка" style="flex:1"><button data-a="snsave">💾 Сохранить</button></div>';
- Object.keys(snaps).forEach(function(n){h+='<div class=r><label title="'+esc(n)+'">'+esc(n)+'</label><span class=dim>'+Math.round(snaps[n].length/1024)+' КБ</span><button data-sn="'+esc(n)+'">Загрузить</button><button data-sd="'+esc(n)+'">✕</button></div>'});return h+'<div class=dim>Откат: ↶ вверху или Ctrl+Z (стек '+D.undo.length+').</div>'}
-function snapsGet(){try{return JSON.parse(localStorage.getItem('vs_dev_snaps')||'{}')}catch(e){return{}}}
-function tCon(){var h='<textarea id=dv-js placeholder="JS: G.stats.treasury=9999; render()  (Ctrl+Enter — выполнить)" style="min-height:80px"></textarea><div class=r><button data-a="run">▶ Выполнить</button><button data-a="clog">Очистить лог</button></div><pre>'+esc(D.out||'')+'</pre><h4>ЛОГ КОНСОЛИ ('+D.logs.length+', ошибок: '+D.errs+')</h4><pre style="max-height:380px">';
- D.logs.slice(-120).reverse().forEach(function(l){h+='<div class="l-'+l.t+'">'+new Date(l.ts).toLocaleTimeString()+' ['+l.t+'] '+esc(l.m)+'</div>'});return h+'</pre>'}
-function lsInfo(){var a=[],tot=0;for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i),n=(localStorage.getItem(k)||'').length*2;tot+=n;a.push([k,n])}a.sort(function(x,y){return y[1]-x[1]});return{a:a,tot:tot}}
-function tSys(){var L=lsInfo(),gs=0;try{gs=JSON.stringify(G).length}catch(e){}var t0=performance.now();try{render()}catch(e){}var rt=(performance.now()-t0).toFixed(1),mem=performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576)+' МБ':'—';
- var mp='—';try{mp=(isMultiplayer?'онлайн · '+(isHost?'хост':'гость'):'одиночная')}catch(e){}
- var h='<div class=k><div class=m>FPS<b>'+D.fps+'</b></div><div class=m>render()<b>'+rt+' мс</b></div><div class=m>Размер G<b>'+Math.round(gs/1024)+' КБ</b></div><div class=m>Heap<b>'+mem+'</b></div><div class=m>Хранилище<b>'+Math.round(L.tot/1024)+' КБ</b></div><div class=m>Режим<b style="font-size:12px">'+mp+'</b></div><div class=m>Лог/новости<b>'+((G.log||[]).length)+'/'+((G.news||[]).length)+'</b></div><div class=m>Ошибок<b>'+D.errs+'</b></div></div>'+
- '<h4>ВИЗУАЛЬНАЯ ОТЛАДКА</h4><div class=r><button data-a="outline">Рамки элементов</button><button data-a="noanim">Без анимаций</button><button data-a="noengage">Откл. слой оформления</button><button data-a="notick">Скрыть бегущую строку</button></div><h4>LOCALSTORAGE</h4><div class=r><button data-a="lsclr" style="color:var(--danger)">Удалить ВСЕ paxai_*</button></div>';
- L.a.slice(0,40).forEach(function(x){h+='<div class=r><label title="'+esc(x[0])+'">'+esc(x[0])+'</label><span class=dim>'+Math.round(x[1]/1024*10)/10+' КБ</span><button data-ld="'+esc(x[0])+'">✕</button></div>'});return h}
-function tAi(){var X=window.PAX_STRATEGIC_SYSTEMS,h='';if(!X)return'<div class=warn>Модуль PAX_STRATEGIC_SYSTEMS не найден.</div>';var d={};try{d=X.diagnostics()}catch(e){}
- return'<div class=r><button data-x="aiTick">ИИ государств: тик</button><button data-x="armyTick">Армии: тик</button><button data-x="politicsTick">Политика: тик</button><button data-x="runElection">Выборы</button><button data-x="open">Открыть окно</button></div><h4>ДИАГНОСТИКА</h4><pre>'+esc(JSON.stringify(d,null,1))+'</pre>'+(typeof MP!=='undefined'?'<h4>СЕТЬ</h4><pre>'+esc(JSON.stringify({peer:(Net&&Net.peer&&Net.peer.id)||null,host:typeof isHost!=='undefined'&&isHost,conns:Net&&Net.conns?Object.keys(Net.conns).length:0},null,1))+'</pre>':'')}
-function draw(){if(!$('dv').classList.contains('open'))return;var tb=$('dv-tabs');tb.innerHTML=TABS.map(function(t){return'<button data-tab="'+t[0]+'" class="'+(D.tab===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('');var b=$('dv-body'),sc=b.scrollTop,ae=document.activeElement&&document.activeElement.id;
- if(!hasG()&&D.tab!=='net'){b.innerHTML='<div class=warn>Игра ещё не запущена — начните партию, и панель оживёт. Консоль и система доступны.</div>'+(D.tab==='con'?tCon():D.tab==='sys'?'':'');return}
- var m={player:tPlayer,rel:tRel,map:tMap,turn:tTurn,state:tState,con:tCon,sys:tSys,ai:tAi,net:function(){return window.VS_NET?VS_NET.devHTML():''}}[D.tab];var warn='';try{if(isMultiplayer&&!isHost)warn='<div class=warn>Вы гость в мультиплеере — правки локальны и будут перезаписаны хостом.</div>'}catch(e){}
- try{b.innerHTML=warn+m();if(D.tab==='net'&&window.VS_NET)VS_NET.bind(b)}catch(e){b.innerHTML='<div class=warn>Ошибка вкладки: '+esc(e.message)+'</div>'}b.scrollTop=sc}
-/* ---- events ---- */
-var dv=$('dv');
-function setStat(k,v){snap();G.stats[k]=+v;commit()}
-dv.addEventListener('input',function(e){var t=e.target;if(!hasG())return;
- if(t.dataset.sl){G.stats[t.dataset.sl]=+t.value;var n=dv.querySelector('[data-st="'+t.dataset.sl+'"]');if(n)n.value=t.value;try{render()}catch(x){}}
- else if(t.dataset.rl){G.relations[t.dataset.rl]=+t.value;var n2=dv.querySelector('[data-rn="'+t.dataset.rl+'"]');if(n2)n2.value=t.value}
- else if(t.dataset.q){D[t.dataset.q]=t.value;var p=t.selectionStart;draw();var el=dv.querySelector('[data-q="'+t.dataset.q+'"]');if(el){el.focus();try{el.setSelectionRange(p,p)}catch(x){}}}});
-dv.addEventListener('change',function(e){var t=e.target;if(!hasG()){return}
- if(t.dataset.sl||t.dataset.rl){snap();commit();return}
- if(t.dataset.st){setStat(t.dataset.st,t.value);return}
- if(t.dataset.fz){if(t.checked)D.freeze[t.dataset.fz]=G.stats[t.dataset.fz];else delete D.freeze[t.dataset.fz];return draw()}
- if(t.dataset.rn){snap();G.relations[t.dataset.rn]=Math.max(-100,Math.min(100,+t.value));commit();return}
- if(t.dataset.ro){snap();var r=(G.regions||[]).filter(function(x){return x.name===t.dataset.ro})[0];if(r){r.owner=t.value;if(!G.countryOwners)G.countryOwners={};G.countryOwners[r.name]=t.value}commit();return}
- if(t.dataset.p){snap();var v=t.value;if(t.type==='number'||t.dataset.p==='turn')v=+v;pset(t.dataset.p,v);commit()}});
-function ownerAll(){snap();var o=$('dv-ow').value.trim(),q=D.sq.toLowerCase();if(!o)return;if(!G.countryOwners)G.countryOwners={};(G.regions||[]).forEach(function(r){if((r.name+' '+r.owner).toLowerCase().indexOf(q)>=0){r.owner=o;G.countryOwners[r.name]=o}});commit('Регионы переданы: '+o)}
-function applyRes(res){try{applyResponseDataCore(JSON.parse(JSON.stringify(res)))}catch(e){console.error('[dev applyRes]',e);toastF('Ошибка: '+e.message)}}
-function simulate(n){snap();var s0=Object.assign({},G.stats),t0=G.turn||0;for(var i=0;i<n;i++){applyRes(P[Math.random()*P.length|0][1]);G.turn=(+G.turn||0)+1;addMonths(1)}var out='Ходов: '+n+' ('+t0+' → '+G.turn+'), дата: '+G.date+'\n';for(var k in s0)out+=k+': '+Math.round(s0[k])+' → '+Math.round(G.stats[k])+' ('+(G.stats[k]-s0[k]>=0?'+':'')+Math.round(G.stats[k]-s0[k])+')\n';D.sim=out;commit('Симуляция завершена')}
-function download(name,txt){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},2000)}
-var A={t1k:function(){snap();G.stats.treasury+=1000;commit()},t10k:function(){snap();G.stats.treasury+=10000;commit()},t100k:function(){snap();G.stats.treasury+=100000;commit()},
- all100:function(){snap();for(var k in G.stats)if(k!=='treasury')G.stats[k]=100;commit('Все показатели 100')},all50:function(){snap();for(var k in G.stats)if(k!=='treasury')G.stats[k]=50;commit()},
- unr0:function(){snap();if(G.unrest)G.unrest.level=0;commit()},god:function(){D.god=!D.god;commit(D.god?'Режим бога ВКЛ':'Режим бога выкл')},unfreeze:function(){D.freeze={};draw()},
- m1:function(){snap();addMonths(1)||toastF('Формат даты не распознан');commit()},m12:function(){snap();addMonths(12)||toastF('Формат даты не распознан');commit()},m120:function(){snap();addMonths(120);commit()},mm1:function(){snap();addMonths(-1);commit()},
- rall100:function(){snap();for(var k in G.relations)G.relations[k]=100;commit()},'rall-100':function(){snap();for(var k in G.relations)G.relations[k]=-100;commit()},rall0:function(){snap();for(var k in G.relations)G.relations[k]=0;commit()},
- radd:function(){var n=$('dv-nc').value.trim();if(!n)return;snap();G.relations[n]=0;commit('Добавлена '+n)},mset:ownerAll,
- prand:function(){snap();applyRes(P[Math.random()*P.length|0][1]);commit('Случайное событие')},sim:function(){simulate(Math.max(1,Math.min(100,+$('dv-n').value||10)))},turn1:function(){snap();G.turn=(+G.turn||0)+1;addMonths(1);commit('Ход +1')},
- inj:function(){try{var r=JSON.parse($('dv-inj').value);D.inj=$('dv-inj').value;snap();applyRes(r);commit('Применено')}catch(e){toastF('JSON: '+e.message)}},
- copy:function(){var t=JSON.stringify(G,null,1);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){toastF('Скопировано')},function(){$('dv-json').select();document.execCommand('copy')})},
- dl:function(){download('vestara_state_T'+G.turn+'.json',JSON.stringify(G,null,1))},ul:function(){$('dv-file').click()},
- ajson:function(){try{var o=JSON.parse($('dv-json').value);snap();G=o;if(!Array.isArray(G.mapMarkers))G.mapMarkers=[];if(!G.countryOwners)G.countryOwners={};commit('Состояние применено')}catch(e){toastF('JSON: '+e.message)}},
- pget:function(){var v=pget($('dv-pp').value.trim());$('dv-pv').value=v===undefined?'':JSON.stringify(v)},
- pset:function(){try{snap();pset($('dv-pp').value.trim(),JSON.parse($('dv-pv').value));commit('Значение записано')}catch(e){toastF('JSON: '+e.message)}},
- find:function(){var q=(D.fq||'').toLowerCase();if(!q)return;var o=[];walk(G,'',o,q,0);D.fres=o.map(function(x){return x[0]+' = '+JSON.stringify(x[1]).slice(0,80)}).join('\n')||'ничего';draw()},
- snsave:function(){var n=$('dv-sn').value.trim()||('T'+G.turn+' '+G.date),s=snapsGet();s[n]=JSON.stringify(G);try{localStorage.setItem('vs_dev_snaps',JSON.stringify(s));toastF('Снимок сохранён')}catch(e){toastF('Нет места в localStorage')}draw()},
- run:function(){var c=$('dv-js').value;try{var r=(0,eval)(c);D.out='> '+c+'\n'+(typeof r==='object'?JSON.stringify(r,null,1):String(r))}catch(e){D.out='> '+c+'\n✖ '+e.message}draw()},clog:function(){D.logs=[];D.errs=0;$('dv-btn').classList.remove('err');draw()},
- outline:function(){document.body.classList.toggle('dv-outline')},noanim:function(){var s=$('dv-noanim');if(s)s.remove();else{s=document.createElement('style');s.id='dv-noanim';s.textContent='*,*::before,*::after{animation:none!important;transition:none!important}';document.head.appendChild(s)}},
- noengage:function(){var s=$('vestara-engage-layer');if(s)s.disabled=!s.disabled},notick:function(){var n=$('news-ticker');if(n)n.style.display=n.style.display==='none'?'':'none'},
- lsclr:function(){if(confirm('Удалить все данные paxai_* (сохранения, аккаунты)?')){Object.keys(localStorage).filter(function(k){return k.indexOf('paxai_')===0}).forEach(function(k){localStorage.removeItem(k)});draw()}}};
-dv.addEventListener('click',function(e){var t=e.target.closest('button');if(!t)return;
- if(t.id==='dv-x')return toggle(false);if(t.id==='dv-undo')return undo();
- if(t.dataset.tab){D.tab=t.dataset.tab;return draw()}
- if(!hasG()&&t.dataset.a!=='run'&&t.dataset.a!=='clog')return;
- if(t.dataset.a&&A[t.dataset.a])return A[t.dataset.a]();
- if(t.dataset.pr){snap();applyRes(P[+t.dataset.pr][1]);return commit('Событие применено')}
- if(t.dataset.sn){var s=snapsGet()[t.dataset.sn];if(s){snap();G=JSON.parse(s);commit('Снимок загружен')}return}
- if(t.dataset.sd){var ss=snapsGet();delete ss[t.dataset.sd];localStorage.setItem('vs_dev_snaps',JSON.stringify(ss));return draw()}
- if(t.dataset.ld){localStorage.removeItem(t.dataset.ld);return draw()}
- if(t.dataset.x){var X=window.PAX_STRATEGIC_SYSTEMS;try{snap();if(t.dataset.x==='runElection')X.runElection(true);else X[t.dataset.x]();commit('Выполнено: '+t.dataset.x)}catch(er){toastF('Ошибка: '+er.message)}}});
-dv.addEventListener('change',function(e){if(e.target.id==='dv-file'){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){$('dv-json').value=r.result;toastF('Файл загружен в редактор — нажмите «Применить правки»')};r.readAsText(f)}});
-dv.addEventListener('keydown',function(e){if(e.target.id==='dv-js'&&e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();A.run()}});
-function isAdm(){try{return !!(typeof Auth!=='undefined'&&Auth&&typeof Auth.current==='string'&&!Auth.isGuest&&Auth.users&&Auth.users[Auth.current]&&Auth.current.toLowerCase()==='kostblad')}catch(e){return false}}
-function toggle(on){if(on!==false&&!isAdm())return;dv.classList.toggle('open',on===undefined?!dv.classList.contains('open'):on);if(dv.classList.contains('open'))draw()}
-function admSync(){var ok=isAdm();$('dv-btn').style.display=ok?'':'none';if(!ok&&dv.classList.contains('open'))toggle(false)}
-admSync();setInterval(admSync,1000);
-$('dv-btn').addEventListener('click',function(){toggle()});
-addEventListener('keydown',function(e){if(e.key==='F9'||(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='d')){e.preventDefault();toggle()}else if(e.key==='Escape'&&dv.classList.contains('open')&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName))toggle(false);else if(e.ctrlKey&&e.key.toLowerCase()==='z'&&dv.classList.contains('open')&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName)){e.preventDefault();undo()}});
-var fr=0,ft=performance.now();(function loop(t){fr++;if(t-ft>=1000){D.fps=fr;fr=0;ft=t;var f=$('dv-fps');if(f)f.textContent=D.fps+' fps'}requestAnimationFrame(loop)})(ft);
-window.VS_DEV={open:function(){toggle(true)},close:function(){toggle(false)},state:D,snap:snap,commit:commit,applyRes:applyRes,presets:P};
-})();
-</script>
-<!--VS-DEV-END-->
 <!-- VESTARA: РЕДАКТОР МИРА (хост) + доступ тестировщика + голосование в мультиплеере -->
 <style>
 #btn-qa{display:none !important}
@@ -15444,7 +14819,7 @@ body.pax-world-ok #btn-world{display:inline-flex}
 <script>
 (function(){
 'use strict';
-var QA_USERS=['KostBlad','Dezeks'];   // у кого есть кнопка тестировщика 🧪
+var QA_USERS=[];   // у кого есть кнопка тестировщика 🧪
 var VOTE_SECONDS=60;
 function $(id){return document.getElementById(id);}
 function esc(s){return (typeof escapeHtml==='function')?escapeHtml(String(s==null?'':s)):String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -16165,6 +15540,146 @@ window.VS_NET={devHTML:devHTML,bind:bind,beat:beat,start:start,base:base,getStat
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);else start();
 })();
 </script>
+
+<!--VS-GUARD-START-->
+<script id="vs-guard">
+(function(){
+'use strict';
+/* ← Впишите сюда HTTPS-адрес API вашего бота без «/» в конце, например https://vestara-bot.onrender.com
+     Пусто = онлайн, баны и админ-панель не подключены. Для проверки: localStorage.vs_api_url='https://…' */
+var API_CONST='';
+var BEAT=30000;
+
+function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function lsSet(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
+function apiBase(){var u=String(lsGet('vs_api_url')||API_CONST||'').trim().replace(/\/+$/,'');return /^https?:\/\/[^\s?#]+$/.test(u)?u:'';}
+function devId(){
+  var id=lsGet('vs_device_id');
+  if(!id||!/^[a-z0-9]{16}$/.test(id)){
+    var a=new Uint8Array(16),al='abcdefghijklmnopqrstuvwxyz0123456789';id='';
+    crypto.getRandomValues(a);for(var i=0;i<16;i++)id+=al[a[i]%al.length];
+    lsSet('vs_device_id',id);
+  }
+  return id;
+}
+function curNick(){try{return (typeof Auth!=='undefined'&&Auth&&Auth.current&&!Auth.isGuest)?String(Auth.current):null;}catch(e){return null;}}
+/* Если игра открыта как Mini App в Telegram, бот проверит подпись и узнает Telegram-аккаунт игрока */
+function tgData(){
+  var d=null;
+  try{if(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)d=Telegram.WebApp.initData;}catch(e){}
+  if(!d){try{d=new URLSearchParams(location.hash.replace(/^#/,'')).get('tgWebAppData');}catch(e){}}
+  try{
+    if(d)sessionStorage.setItem('vs_tg_init',d);
+    else d=sessionStorage.getItem('vs_tg_init');
+  }catch(e){}
+  return d||null;
+}
+tgData();
+function presence(){
+  var o={},g=null;
+  try{g=(typeof G!=='undefined')?G:null;}catch(e){}
+  if(g){
+    if(typeof g.player==='string')o.c=g.player.slice(0,40);
+    if(typeof g.turn==='number')o.tn=g.turn;
+  }
+  try{o.mp=!!(typeof isMultiplayer!=='undefined'&&isMultiplayer);}catch(e){o.mp=false;}
+  return o;
+}
+function post(path,body,keep){
+  return fetch(apiBase()+path,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},
+    body:JSON.stringify(body),keepalive:!!keep,cache:'no-store'})
+    .then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});
+}
+
+/* ---------- окна для игрока ---------- */
+function fmtDate(ts){try{return new Date(ts).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}}
+function overlay(id){
+  var el=document.getElementById(id);
+  if(!el){
+    el=document.createElement('div');el.id=id;
+    el.setAttribute('role','alertdialog');el.setAttribute('aria-modal','true');
+    el.style.cssText='position:fixed;inset:0;z-index:2147483000;background:rgba(5,6,10,.94);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box';
+    document.body.appendChild(el);
+  }
+  el.textContent='';
+  return el;
+}
+function card(el){
+  var c=document.createElement('div');
+  c.style.cssText='max-width:440px;width:100%;background:#151b24;border:1px solid #2a3342;border-radius:14px;padding:28px 26px;color:#e6e9ef;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-align:center';
+  el.appendChild(c);return c;
+}
+function line(c,txt,css){var d=document.createElement('div');d.textContent=txt;if(css)d.style.cssText=css;c.appendChild(d);return d;}
+function showBan(b){
+  try{if(typeof Net!=='undefined'&&Net&&Net.peer&&Net.leaveRoom)Net.leaveRoom();}catch(e){}
+  var el=overlay('vsBanOverlay'),c=card(el);
+  line(c,'⛔','font-size:42px;margin-bottom:6px');
+  line(c,'Доступ ограничен','font-size:20px;font-weight:700;margin-bottom:10px');
+  line(c,b.kind==='account'?'Ваш аккаунт заблокирован администратором.':'Это устройство заблокировано администратором.','color:#aeb6c4;margin-bottom:16px');
+  line(c,'Причина','font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8b93a3');
+  line(c,String(b.reason||'Нарушение правил').slice(0,300),'margin:2px 0 14px');
+  line(c,'Срок','font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8b93a3');
+  line(c,b.until===0?'Навсегда':'До '+fmtDate(b.until),'margin:2px 0 18px');
+  line(c,'Если вы считаете, что это ошибка, напишите разработчику.','font-size:12px;color:#8b93a3');
+  document.documentElement.style.overflow='hidden';
+}
+function showWarn(w){
+  var el=overlay('vsWarnOverlay'),c=card(el);
+  line(c,'⚠️','font-size:38px;margin-bottom:6px');
+  line(c,'Предупреждение от администратора','font-size:18px;font-weight:700;margin-bottom:12px');
+  line(c,String(w.text||'').slice(0,500),'margin-bottom:18px');
+  var b=document.createElement('button');b.type='button';b.textContent='Понятно';
+  b.style.cssText='background:#d4af37;color:#111;border:0;border-radius:8px;padding:10px 22px;font-weight:600;cursor:pointer;font-size:14px';
+  b.addEventListener('click',function(){
+    var e=document.getElementById('vsWarnOverlay');if(e&&e.parentNode)e.parentNode.removeChild(e);
+    post('/api/warn/ack',{uid:devId()},true);
+  });
+  c.appendChild(b);
+}
+function showBroadcast(m){
+  if(!m||!m.text||!m.id||String(lsGet('vs_bc_seen'))===String(m.id))return;
+  lsSet('vs_bc_seen',String(m.id));
+  var el=document.createElement('div');
+  el.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147482000;max-width:min(560px,92vw);background:#151b24;border:1px solid #d4af37;border-radius:10px;padding:12px 40px 12px 16px;color:#e6e9ef;font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.5)';
+  var t=document.createElement('div');t.textContent='📣 '+String(m.text).slice(0,400);el.appendChild(t);
+  var x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Закрыть');
+  x.style.cssText='position:absolute;top:6px;right:8px;background:none;border:0;color:#8b93a3;cursor:pointer;font-size:16px';
+  x.addEventListener('click',function(){if(el.parentNode)el.parentNode.removeChild(el);});
+  el.appendChild(x);document.body.appendChild(el);
+}
+
+/* ---------- «я онлайн» + проверка бана раз в 30 секунд ---------- */
+function beat(){
+  if(!apiBase()||document.visibilityState==='hidden')return;
+  var b=presence();b.uid=devId();b.nick=curNick();
+  var tg=tgData();if(tg)b.tg=tg;
+  post('/api/hb',b).then(function(r){
+    if(!r)return; /* бот недоступен — игру не блокируем */
+    if(r.ban){showBan(r.ban);return;}
+    var old=document.getElementById('vsBanOverlay');
+    if(old&&old.parentNode){old.parentNode.removeChild(old);document.documentElement.style.overflow='';}
+    if(r.warn&&!document.getElementById('vsWarnOverlay'))showWarn(r.warn);
+    showBroadcast(r.bc);
+  });
+}
+
+/* Админ-панель грузится только по адресу …/#admin и пускает только после подтверждения в Telegram */
+function openAdminIfRequested(){
+  if(!(location.hash==='#admin'||/[?&]admin\b/.test(location.search)))return;
+  if(window.VSAdmin){VSAdmin.open();return;}
+  var sc=document.createElement('script');sc.src='admin.js';
+  sc.onload=function(){if(window.VSAdmin)VSAdmin.open();};
+  document.head.appendChild(sc);
+}
+addEventListener('hashchange',openAdminIfRequested);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')beat();});
+
+window.VS_GUARD={api:apiBase,devId:devId,beat:beat};
+function init(){beat();setInterval(beat,BEAT);openAdminIfRequested();}
+if(document.readyState==='loading')addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+<!--VS-GUARD-END-->
 
 <script>
 /* ===== VESTARA AUDIT PATCH: валидация ИИ, единая смена владельца, PBKDF2 ===== */
@@ -17266,5 +16781,257 @@ window.OFF = { hostMake: hostMake, hostAccept: hostAccept, joinMake: joinMake, c
 <script src="world3d.js"></script>
 <script src="newsimg.js"></script>
 <script src="portraits.js"></script>
+<!-- ===== VESTARA: минималистичный интерфейс для ПК (ребрендинг) ===== -->
+<style id="vs-minimal-css">
+@media (min-width:801px){
+  /* Шапка: только название, страна, дата, ход и меню */
+  #game > header{position:relative;z-index:2600;gap:16px;padding:10px 20px;box-shadow:none!important}
+  #game > header .vs-hdr-brand small{display:none}
+  #game > header .pax-account-chip{display:none}
+  #game > header .date-badge{border:none;padding:0;font-size:13px;color:var(--dim)}
+  .vs-turn-btn{margin-left:auto;background:var(--accent);color:#111;border:1px solid var(--accent);border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer}
+  .vs-turn-btn:hover{filter:brightness(1.08)}
+  .vs-menu-btn{border-radius:8px;padding:8px 14px;cursor:pointer}
+
+  /* Меню ☰: прежние кнопки шапки (и те, что добавляют модули) собраны в выпадающий список */
+  #game > header .header-actions{display:none;position:absolute;right:16px;top:calc(100% + 6px);z-index:2500;
+    flex-direction:column;gap:2px;min-width:260px;padding:6px;background:var(--panel);
+    border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+  #game > header .header-actions.vs-open{display:flex}
+  #game > header .header-actions button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;
+    background:none;border:0;border-radius:6px;padding:9px 10px;font-size:14px;color:var(--text)}
+  #game > header .header-actions button:hover{background:var(--elev)}
+  #game > header .header-actions button::after{content:attr(title);font-size:13px}
+  #game > header .header-actions #btn-reset{order:99;margin-top:4px;border-top:1px solid var(--border);border-radius:0 0 6px 6px;color:var(--danger)}
+  #game > header .header-actions .pax-account-chip{display:flex;order:-1;margin:2px 2px 6px}
+  #game > header .header-actions button.vs-launched{display:none}
+  body:not(.vs-dev) #btn-qa{display:none!important}
+  .vs-army-btn-hidden{display:none!important}
+
+  /* Карта слева, панель справа */
+  #game .game-body{flex-direction:row-reverse}
+  #game .left-panel{border-right:none;border-left:1px solid var(--border)}
+  #game .left-panel.collapsed{border-left:none}
+  #btn-panel-toggle{left:auto!important;right:0;transform:translateY(-50%) scaleX(-1)!important}
+
+  /* Показатели — в верхней части панели */
+  .vs-stats-strip{padding:10px 14px;border-bottom:1px solid var(--border);flex-shrink:0}
+  .vs-stats-strip:has(.stats-bar:empty){display:none}
+  .vs-stats-strip .stats-bar{margin:0;flex-wrap:wrap;gap:8px 16px;justify-content:space-between}
+
+  /* Пять разделов + подвкладки */
+  .vs-groups{display:flex;border-bottom:1px solid var(--border);flex-shrink:0}
+  .vs-groups button{flex:1;min-width:0;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;
+    color:var(--dim);padding:12px 0;font-size:12.5px;cursor:pointer;position:relative;white-space:nowrap}
+  .vs-groups button:hover{color:var(--text);background:none}
+  .vs-groups button.active{color:var(--text);border-bottom-color:var(--accent)}
+  .vs-groups button.has-new::after{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--danger);margin-left:5px;vertical-align:middle}
+  .left-panel .tabs.vs-single{display:none}
+  .left-panel .tabs{padding:4px 10px;gap:2px}
+  .left-panel .tab-btn{padding:7px 10px;font-size:12px}
+
+  /* Панель запуска модулей (Армия / Экономика) */
+  #tab-vslaunch .vs-launch-list{display:flex;flex-direction:column;gap:8px}
+  #tab-vslaunch .vs-launch-list button{text-align:left;padding:12px 14px;border-radius:8px;font-size:14px}
+  #tab-vslaunch .vs-launch-list small{display:block;color:var(--dim);font-size:11px;margin-top:2px;font-weight:normal}
+  #tab-vslaunch .vs-launch-empty{color:var(--dim);font-size:13px}
+}
+@media (max-width:800px){ .vs-groups,.vs-menu-btn,.vs-turn-btn,.vs-stats-strip{display:none} }
+</style>
+<script id="vs-minimal-js">
+(function(){
+  'use strict';
+  if(!window.matchMedia||!window.matchMedia('(min-width:801px)').matches) return;
+  var DEV=/[?&]dev\b/.test(location.search);
+  try{ if(localStorage.getItem('vestara_dev')==='1') DEV=true; }catch(e){}
+  if(DEV) document.body.classList.add('vs-dev');
+
+  var header=document.querySelector('#game > header');
+  var actions=document.querySelector('.header-actions');
+  var panel=document.querySelector('.left-panel');
+  var tabs=panel&&panel.querySelector('.tabs');
+  if(!header||!actions||!panel||!tabs) return;
+
+  function byTitle(t){
+    var l=actions.querySelectorAll('button');
+    for(var i=0;i<l.length;i++) if(l[i].getAttribute('title')===t) return l[i];
+    return null;
+  }
+  function byId(id){ return document.getElementById(id); }
+  function armyBtn(){
+    var l=document.querySelectorAll('body > button');
+    for(var i=0;i<l.length;i++) if((l[i].textContent||'').indexOf('\uD83E\uDE96')===0) return l[i];
+    return null;
+  }
+
+  var GROUPS=[
+    {id:'overview',label:'Обзор',tabs:['log','news','regions','unrest','leader','notes']},
+    {id:'diplo',label:'Дипломатия',tabs:['diplomacy','playerdiplo','chat','secret','intel']},
+    {id:'army',label:'Армия',tabs:[],launchTitle:'Модули',launch:[
+      {label:'Армия',hint:'Соединения и Генштаб',find:armyBtn},
+      {label:'Планы войны',find:function(){return byTitle('Планы войны');}},
+      {label:'Ресурсы и командование',find:function(){return byId('btn-gx')||byTitle('Ресурсы и командование');}},
+      {label:'Оперативные сводки',find:function(){return byTitle('Оперативные сводки');}}
+    ]},
+    {id:'econ',label:'Экономика',tabs:['economy'],launchTitle:'Государство',launch:[
+      {label:'Государство',hint:'Управление и реформы',find:function(){return byId('btn-gov')||byTitle('Государство');}},
+      {label:'Планы государства',find:function(){return byTitle('Планы государства');}},
+      {label:'Свой план',find:function(){return byTitle('Свой план');}},
+      {label:'ИИ государств и политика',find:function(){return byId('btn-pax-strategic');}}
+    ]},
+    {id:'advisor',label:'Советник',tabs:['advisor']}
+  ];
+  function groupById(id){ for(var i=0;i<GROUPS.length;i++) if(GROUPS[i].id===id) return GROUPS[i]; return GROUPS[0]; }
+  function groupOf(name){
+    for(var i=0;i<GROUPS.length;i++) if(GROUPS[i].tabs.indexOf(name)>-1) return GROUPS[i];
+    return GROUPS[0];
+  }
+  var cur='overview';
+
+  /* --- кнопка «Сделать ход» и меню --- */
+  var turnBtn=document.createElement('button');
+  turnBtn.type='button'; turnBtn.className='vs-turn-btn'; turnBtn.textContent='Сделать ход \u25B6';
+  turnBtn.title='То же, что «Подтвердить ход» в панели действий';
+  turnBtn.addEventListener('click',function(){
+    var c=byId('btn-confirm');
+    if(c&&c.offsetParent!==null) c.click();
+  });
+  var menuBtn=document.createElement('button');
+  menuBtn.type='button'; menuBtn.className='vs-menu-btn'; menuBtn.textContent='\u2630 Меню';
+  menuBtn.setAttribute('aria-haspopup','true'); menuBtn.setAttribute('aria-expanded','false');
+  header.insertBefore(turnBtn,actions);
+  header.insertBefore(menuBtn,actions);
+  var chip=byId('gameUserChip');
+  if(chip) actions.insertBefore(chip,actions.firstChild);
+  function setMenu(open){
+    actions.classList.toggle('vs-open',open);
+    menuBtn.setAttribute('aria-expanded',String(open));
+  }
+  menuBtn.addEventListener('click',function(e){ e.stopPropagation(); setMenu(!actions.classList.contains('vs-open')); });
+  document.addEventListener('click',function(e){
+    if(!actions.classList.contains('vs-open')) return;
+    if(e.target.closest&&e.target.closest('.vs-menu-btn')) return;
+    setMenu(false);
+  });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') setMenu(false); });
+
+  /* --- показатели в верхней части панели --- */
+  var stats=header.querySelector('.stats-bar');
+  if(stats){
+    var strip=document.createElement('div');
+    strip.className='vs-stats-strip';
+    strip.appendChild(stats);
+    panel.insertBefore(strip,panel.firstChild);
+  }
+
+  /* --- пять разделов --- */
+  var bar=document.createElement('div');
+  bar.className='vs-groups'; bar.setAttribute('role','tablist');
+  GROUPS.forEach(function(g){
+    var b=document.createElement('button');
+    b.type='button'; b.dataset.group=g.id; b.textContent=g.label; b.setAttribute('role','tab');
+    b.addEventListener('click',function(){ openGroup(g.id); });
+    bar.appendChild(b);
+  });
+  panel.insertBefore(bar,tabs);
+
+  var pill=document.createElement('button');
+  pill.type='button'; pill.className='tab-btn vs-pill'; pill.style.display='none';
+  tabs.appendChild(pill);
+  pill.addEventListener('click',function(){ showLauncher(); });
+
+  var launch=document.createElement('div');
+  launch.className='tab-content'; launch.id='tab-vslaunch';
+  panel.appendChild(launch);
+
+  function realTabs(){
+    return Array.prototype.filter.call(tabs.querySelectorAll('.tab-btn'),function(b){ return b.dataset&&b.dataset.tab; });
+  }
+
+  function render(){
+    var g=groupById(cur), visible=0;
+    Array.prototype.forEach.call(bar.children,function(b){
+      var gg=groupById(b.dataset.group), isNew=false;
+      b.classList.toggle('active',gg.id===cur);
+      realTabs().forEach(function(t){
+        if(groupOf(t.dataset.tab).id===gg.id&&t.classList.contains('has-new')) isNew=true;
+      });
+      b.classList.toggle('has-new',isNew);
+    });
+    realTabs().forEach(function(t){
+      var show=groupOf(t.dataset.tab).id===g.id;
+      t.style.display=show?'':'none';
+      if(show) visible++;
+    });
+    if(g.launch){ pill.style.display=''; if(pill.textContent!==g.launchTitle) pill.textContent=g.launchTitle; visible++; }
+    else pill.style.display='none';
+    tabs.classList.toggle('vs-single',visible<=1);
+    hideDuplicates();
+  }
+
+  function hideDuplicates(){
+    GROUPS.forEach(function(g){
+      (g.launch||[]).forEach(function(it){
+        var el=null; try{ el=it.find(); }catch(e){}
+        if(!el) return;
+        if(el.parentNode===actions) el.classList.add('vs-launched');
+        else if(el.parentNode===document.body) el.classList.add('vs-army-btn-hidden');
+      });
+    });
+  }
+
+  function showLauncher(){
+    var g=groupById(cur); if(!g.launch) return;
+    launch.textContent='';
+    var list=document.createElement('div'); list.className='vs-launch-list';
+    var any=false;
+    g.launch.forEach(function(it){
+      var el=null; try{ el=it.find(); }catch(e){}
+      if(!el) return;
+      any=true;
+      var b=document.createElement('button'); b.type='button';
+      b.appendChild(document.createTextNode(it.label));
+      if(it.hint){ var s=document.createElement('small'); s.textContent=it.hint; b.appendChild(s); }
+      b.addEventListener('click',function(){ el.click(); });
+      list.appendChild(b);
+    });
+    if(!any){
+      var p=document.createElement('div'); p.className='vs-launch-empty';
+      p.textContent='Модули появятся после начала игры.';
+      launch.appendChild(p);
+    } else launch.appendChild(list);
+    tabs.querySelectorAll('.tab-btn').forEach(function(x){ x.classList.remove('active'); });
+    pill.classList.add('active');
+    panel.querySelectorAll('.tab-content').forEach(function(c){ c.classList.remove('active'); });
+    launch.classList.add('active');
+  }
+
+  function openGroup(id){
+    cur=id; render();
+    var g=groupById(id);
+    var list=realTabs().filter(function(t){ return groupOf(t.dataset.tab).id===id; });
+    var target=null;
+    list.forEach(function(t){ if(!target&&t.classList.contains('active')) target=t; });
+    if(!target) target=list[0]||null;
+    if(target) target.click();
+    else if(g.launch) showLauncher();
+  }
+
+  /* Синхронизация, если вкладку открыл другой код (например, «Переписка» из уведомления) */
+  document.addEventListener('click',function(e){
+    var t=e.target.closest&&e.target.closest('.tab-btn');
+    if(!t||t.classList.contains('vs-pill')||!t.dataset||!t.dataset.tab) return;
+    var g=groupOf(t.dataset.tab);
+    if(g.id!==cur) cur=g.id;
+    setTimeout(render,0);
+  });
+
+  var mo=new MutationObserver(function(){ render(); });
+  mo.observe(tabs,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+  render();
+  setInterval(hideDuplicates,2500);
+})();
+</script>
+
 </body>
 </html>
