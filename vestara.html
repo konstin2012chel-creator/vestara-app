@@ -18567,12 +18567,59 @@ window.VESTARA_PORTRAITS={get:function(country){var x=leaderOf(country);return x
   #tab-vslaunch .vs-launch-list small{display:block;color:var(--dim);font-size:11px;margin-top:2px;font-weight:normal}
   #tab-vslaunch .vs-launch-empty{color:var(--dim);font-size:13px}
 }
-@media (max-width:800px){ .vs-groups,.vs-menu-btn,.vs-turn-btn,.vs-stats-strip{display:none} }
+/* ===== Мобильная версия (≤800px): шапка, карта/панель и нижняя навигация ===== */
+@media (max-width:800px){
+  #game{height:100dvh;height:100vh;overflow:hidden}
+  #game > header{flex:0 0 auto;position:relative;z-index:2600;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 10px;box-shadow:none!important}
+  #game > header .vs-hdr-brand small,#game > header .pax-account-chip,#game > header .date-badge,#game > header #ui-date,#game > header #ui-stats{display:none!important}
+  #game > header .vs-hdr-brand{font-size:15px}
+  .vs-turn-btn{margin-left:auto;background:var(--accent);color:#111;border:1px solid var(--accent);border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer}
+  .vs-menu-btn{border-radius:8px;padding:7px 11px;font-size:13px;cursor:pointer}
+  #game > header .header-actions{display:none;position:fixed;top:54px;left:8px;right:8px;z-index:2500;flex-direction:column;gap:2px;padding:6px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.6);max-height:70vh;overflow:auto}
+  #game > header .header-actions.vs-open{display:flex}
+  #game > header .header-actions button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;border-radius:8px;padding:12px 10px;font-size:15px;color:var(--text)}
+  #game > header .header-actions button::after{content:attr(title);font-size:14px}
+  #game > header .header-actions #btn-reset{margin-top:4px;border-top:1px solid var(--border);color:var(--danger)}
+  #game > header .header-actions .pax-account-chip{display:flex;margin:2px 2px 6px}
+  #game > header .header-actions button.vs-launched{display:none}
+  body:not(.vs-dev) #btn-qa{display:none!important}
+  .vs-army-btn-hidden{display:none!important}
+  .vs-stats-strip{flex:0 0 auto;order:9;width:100%;padding:6px 10px;border-top:1px solid var(--border);overflow-x:auto;white-space:nowrap}
+  .vs-stats-strip:has(.stats-bar:empty){display:none}
+  .vs-stats-strip .stats-bar{display:flex;gap:12px;margin:0}
+  .vs-groups{display:none!important}
+
+  /* Карта или панель, без наложения. Основное — один экран */
+  #game .game-body{flex:1 1 auto;min-height:0;position:relative;display:block;padding-bottom:calc(62px + env(safe-area-inset-bottom,0px))}
+  #game section#main{position:absolute;inset:0;display:none!important}
+  #game.show-map section#main{display:block!important}
+  #game .left-panel{position:absolute;inset:0;width:auto!important;height:auto;border:0!important;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding-bottom:12px}
+  #game.show-map .left-panel{display:none!important}
+  #btn-panel-toggle,#btn-view-toggle{display:none!important}
+  #game .action-box{display:none}
+  #game.vs-ov .action-box{display:block}
+  #game .left-panel .tabs{display:flex;overflow-x:auto;white-space:nowrap;padding:6px 8px;gap:4px;scrollbar-width:none}
+  #game .left-panel .tabs::-webkit-scrollbar{display:none}
+  #game .left-panel .tab-btn{flex:0 0 auto;padding:9px 12px;font-size:13px}
+  #game .left-panel .tab-content{padding:10px 12px}
+  #tab-vslaunch .vs-launch-list{display:flex;flex-direction:column;gap:8px}
+  #tab-vslaunch .vs-launch-list button{display:block;width:100%;text-align:left;padding:14px 14px;border-radius:10px;font-size:15px}
+  #tab-vslaunch .vs-launch-list small{display:block;color:var(--dim);font-size:12px;margin-top:3px;font-weight:normal}
+  #tab-vslaunch .vs-launch-empty{color:var(--dim);font-size:14px;padding:10px 4px}
+  #game .left-panel .tab-content.active{display:block}
+
+  /* Нижняя навигация: карта и пять разделов */
+  .vs-bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:2550;height:calc(62px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:#0f0c08;border-top:1px solid var(--border)}
+  .vs-bnav button{flex:1 1 0;min-width:0;background:none;border:0;border-radius:0;color:var(--dim);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;padding:4px 0;cursor:pointer}
+  .vs-bnav button i{font-style:normal;font-size:19px;line-height:1}
+  .vs-bnav button.active{color:var(--accent)}
+  .vs-bnav button.has-new::after{content:'';position:absolute}
+}
+@media (min-width:801px){ .vs-bnav{display:none!important} }
 </style>
 <script id="vs-minimal-js">
 (function(){
   'use strict';
-  if(!window.matchMedia||!window.matchMedia('(min-width:801px)').matches) return;
   var DEV=/[?&]dev\b/.test(location.search);
   try{ if(localStorage.getItem('vestara_dev')==='1') DEV=true; }catch(e){}
   if(DEV) document.body.classList.add('vs-dev');
@@ -18581,6 +18628,7 @@ window.VESTARA_PORTRAITS={get:function(country){var x=leaderOf(country);return x
   var actions=document.querySelector('.header-actions');
   var panel=document.querySelector('.left-panel');
   var tabs=panel&&panel.querySelector('.tabs');
+  var gameEl=document.getElementById('game');
   if(!header||!actions||!panel||!tabs) return;
 
   function byTitle(t){
@@ -18697,6 +18745,8 @@ window.VESTARA_PORTRAITS={get:function(country){var x=leaderOf(country);return x
     if(g.launch){ pill.style.display=''; if(pill.textContent!==g.launchTitle) pill.textContent=g.launchTitle; visible++; }
     else pill.style.display='none';
     tabs.classList.toggle('vs-single',visible<=1);
+    gameEl.classList.toggle('vs-ov',cur==='overview');
+    if(!mapOn) setNavActive(cur);
     hideDuplicates();
   }
 
@@ -18757,10 +18807,43 @@ window.VESTARA_PORTRAITS={get:function(country){var x=leaderOf(country);return x
     setTimeout(render,0);
   });
 
+  /* --- нижняя навигация (телефон): карта + пять разделов --- */
+  var bnav=document.createElement('nav');
+  bnav.className='vs-bnav'; bnav.setAttribute('aria-label','Разделы');
+  var NAV=[{id:'map',icon:'\uD83D\uDDFA',label:'Карта'}].concat(GROUPS.map(function(g){
+    return {id:g.id,icon:({overview:'\uD83D\uDCCB',diplo:'\uD83E\uDD1D',army:'\u2694\uFE0F',econ:'\uD83D\uDCB0',advisor:'\uD83C\uDFA9'})[g.id]||'\u2022',label:g.label};
+  }));
+  NAV.forEach(function(n){
+    var b=document.createElement('button');
+    b.type='button'; b.dataset.nav=n.id;
+    b.appendChild(h1('i',n.icon)); b.appendChild(h1('span',n.label));
+    b.addEventListener('click',function(){ goNav(n.id); });
+    bnav.appendChild(b);
+  });
+  function h1(tag,text){ var e=document.createElement(tag); e.textContent=text; return e; }
+  document.body.appendChild(bnav);
+  var mapOn=false;
+  function setNavActive(id){
+    Array.prototype.forEach.call(bnav.children,function(b){ b.classList.toggle('active',b.dataset.nav===id); });
+  }
+  function goNav(id){
+    if(id==='map'){
+      mapOn=true; gameEl.classList.add('show-map');
+      setNavActive('map');
+      try{ if(window.map&&window.map.invalidateSize) setTimeout(function(){window.map.invalidateSize();},60); }catch(e){}
+      return;
+    }
+    mapOn=false; gameEl.classList.remove('show-map');
+    openGroup(id);
+    setNavActive(id);
+    panel.scrollTop=0;
+  }
+
   var mo=new MutationObserver(function(){ render(); });
   mo.observe(tabs,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
   render();
   setInterval(hideDuplicates,2500);
+  if(gameEl) gameEl.classList.add('vs-ready');
 })();
 </script>
 
