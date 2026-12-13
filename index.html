@@ -4287,9 +4287,15 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
         <button class="tab-btn" data-tab="regions">🌍 Регионы</button>
         <button class="tab-btn" data-tab="news">📰 Новости</button>
         <button class="tab-btn" data-tab="notes">📝 Заметки</button>
+        <button class="tab-btn" data-tab="quests">🎄 Квесты</button>
+        <button class="tab-btn" data-tab="shop">🛍 Магазин</button>
       </div>
 
       <div class="tab-content active" id="tab-log"><div id="log"></div></div>
+
+      <div class="tab-content" id="tab-quests"><div id="vsq-root"></div></div>
+
+      <div class="tab-content" id="tab-shop"><div id="vss-root"></div></div>
 
       <div class="tab-content" id="tab-advisor">
         <div id="advisor-messages"></div>
@@ -7850,6 +7856,7 @@ var MP = {
   applyMultiplayerResult(res, oldDate, newDate){
     var self = this, indiv = G.mpMode === 'individual';
     G.date = newDate; G.turn++;
+    try{ if(window.VSQ_HOOK) VSQ_HOOK.turnCommitted(); }catch(e){}
     var ids = Object.keys(this.pendingActions);
     var actionsText = ids.map(function(pid){
       var a = self.pendingActions[pid], p = self.lobbyPlayers[pid];
@@ -9614,6 +9621,7 @@ async function confirmTurnSingle(){
     G.log.push({ type:'player', date:oldDate, text: action + '  →  [промотка: ' + jumpText + ']' });
     G.date = newDate;
     G.turn++;
+    try{ if(window.VSQ_HOOK) VSQ_HOOK.turnCommitted(); }catch(e){}
     document.getElementById('action-input').value = '';
     render();
     // Persist the committed player action before any network/API wait.
@@ -15542,6 +15550,8 @@ if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);el
 })();
 </script>
 
+<script src="quests.js"></script>
+<script src="VSKINS-winter-decorations.js"></script>
 <!--VS-GUARD-START-->
 <script id="vs-guard">
 (function(){
@@ -16915,7 +16925,7 @@ window.OFF = { hostMake: hostMake, hostAccept: hostAccept, joinMake: joinMake, c
   }
 
   var GROUPS=[
-    {id:'overview',label:'Обзор',tabs:['log','news','regions','unrest','leader','notes']},
+    {id:'overview',label:'Обзор',tabs:['log','news','regions','unrest','leader','notes','quests','shop']},
     {id:'diplo',label:'Дипломатия',tabs:['diplomacy','playerdiplo','chat','secret','intel']},
     {id:'army',label:'Армия',tabs:[],launchTitle:'Модули',launch:[
       {label:'Армия',hint:'Соединения и Генштаб',find:armyBtn},
@@ -17122,5 +17132,380 @@ window.OFF = { hostMake: hostMake, hostAccept: hostAccept, joinMake: joinMake, c
 })();
 </script>
 
+<script id="vs-quests-ui">
+(function(){
+'use strict';
+var Q=window.VESTARA_QUESTS, root=document.getElementById('vsq-root');
+if(!Q||!root) return;
+var st=document.createElement('style');
+st.textContent='#vsq-root{padding:12px;color:var(--text,#e6e9ef);font:14px/1.45 system-ui,sans-serif}'+
+'#vsq-root .vsq-title{font-weight:600;margin:6px 0}#vsq-root .vsq-title.big{font-size:17px;color:var(--accent,#d4af37)}'+
+'#vsq-root .vsq-line{color:var(--dim,#aeb6c4);margin:4px 0;font-size:13px}'+
+'#vsq-root .vsq-box{border:1px solid var(--border,#2a3342);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--panel,#151b24)}'+
+'#vsq-root .vsq-wallet{font-size:16px;font-weight:600;margin:4px 0}'+
+'#vsq-root .vsq-sub{margin:14px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim,#8b93a3)}'+
+'#vsq-root .vsq-card{border:1px solid var(--border,#2a3342);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--panel,#151b24)}'+
+'#vsq-root .vsq-head{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim,#8b93a3)}'+
+'#vsq-root .vsq-tier{color:var(--accent,#d4af37);font-weight:600}'+
+'#vsq-root .vsq-reward{font-size:12px;color:var(--dim,#aeb6c4);margin-top:6px}'+
+'#vsq-root .vsq-row{display:flex;gap:8px;margin-top:8px}'+
+'#vsq-root .vsq-in{flex:1;min-width:0;background:var(--bg,#0d1117);border:1px solid var(--border,#2a3342);border-radius:8px;padding:9px 10px;color:inherit}'+
+'#vsq-root .vsq-btn{background:transparent;border:1px solid var(--border,#2a3342);border-radius:8px;padding:9px 14px;color:inherit;cursor:pointer;margin-top:6px}'+
+'#vsq-root .vsq-btn.primary{background:var(--accent,#d4af37);border-color:var(--accent,#d4af37);color:#111;font-weight:600}'+
+'#vsq-root .vsq-btn[disabled]{opacity:.5}'+
+'#vsq-root .vsq-msg{min-height:18px;margin-top:8px;font-size:13px}#vsq-root .vsq-msg.err{color:#ff7b72}#vsq-root .vsq-msg.ok{color:#3fb950}';
+document.head.appendChild(st);
+
+var STATE_KEY='vs_quest_state';
+var ICON={snow:'❄',ice:'🧊',tree:'🎄'};
+var NAME={simple:'Простой',medium:'Средний',hard:'Сложный'};
+var EVERY={simple:'раз в сутки',medium:'раз в 2 дня',hard:'раз в неделю'};
+var TITLE={};
+Q.POOL.forEach(function(q){TITLE[q.id]=q.title;});
+
+function base(){ return (window.VS_GUARD&&window.VS_GUARD.api&&window.VS_GUARD.api())||''; }
+function loadState(){
+  try{ var v=JSON.parse(localStorage.getItem(STATE_KEY)||'null'); if(v&&v.done) return v; }catch(e){}
+  return Q.emptyState();
+}
+function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+function msg(text,err){ var m=root.querySelector('.vsq-msg'); if(m){ m.textContent=text; m.className='vsq-msg '+(err?'err':'ok'); } }
+
+function renderLink(box){
+  box.textContent='';
+  if(Q.isLinked()){
+    box.appendChild(el('div','vsq-line','Браузер привязан к Telegram-кошельку.'));
+    var un=el('button','vsq-btn','Отвязать этот браузер');
+    un.addEventListener('click',function(){ Q.unlinkHere(); render(); });
+    box.appendChild(un);
+    return;
+  }
+  box.appendChild(el('div','vsq-line','Чтобы получать награды, привяжите браузер: напишите боту /link и введите код здесь.'));
+  var row=el('div','vsq-row');
+  var inp=el('input','vsq-in'); inp.placeholder='Код, например ABCD-EFGH'; inp.maxLength=12; inp.autocomplete='off';
+  var go=el('button','vsq-btn primary','Привязать');
+  go.addEventListener('click',function(){
+    var b=base(); if(!b){ msg('Сервер не настроен: игра не может связаться с ботом.',true); return; }
+    go.disabled=true; msg('Проверяем код…');
+    Q.redeemLinkCode(b,inp.value).then(function(){
+      return Q.flushQueue(b);
+    }).then(function(){ render(); msg('Браузер привязан.'); },
+    function(e){ go.disabled=false; msg(e.status===401?'Код неверный или устарел. Получите новый командой /link.':'Не удалось связаться с сервером.',true); });
+  });
+  row.appendChild(inp); row.appendChild(go); box.appendChild(row);
+}
+
+function renderSlots(list){
+  list.textContent='';
+  var st=loadState(), now=Date.now();
+  if(!Q.seasonActive(now)){ list.appendChild(el('div','vsq-line','Сезон закончился. Квесты закрыты, награды сохранены.')); return; }
+  var slots=Q.slots(st,now);
+  slots.forEach(function(q){
+    var card=el('div','vsq-card');
+    var head=el('div','vsq-head');
+    head.appendChild(el('span','vsq-tier',ICON[Q.REWARD[q.tier].cur]+' '+NAME[q.tier]));
+    head.appendChild(el('span','vsq-every',EVERY[q.tier]));
+    card.appendChild(head);
+    card.appendChild(el('div','vsq-title',TITLE[q.id]||q.id));
+    var done=st.done[q.id]!=null && now < st.done[q.id]+Q.COOLDOWN_DAYS[q.tier]*86400000;
+    var r=Q.REWARD[q.tier];
+    card.appendChild(el('div','vsq-reward', done ? 'Выполнено · награда получена' : 'Награда: '+r.amount+' '+ICON[r.cur]+' · выполняется в партии'));
+    list.appendChild(card);
+  });
+}
+
+function renderWallet(box){
+  box.textContent='';
+  var b=base();
+  if(!Q.isLinked()){ box.appendChild(el('div','vsq-line','Кошелёк: не привязан')); return; }
+  if(!b){ box.appendChild(el('div','vsq-line','Кошелёк: сервер не настроен')); return; }
+  box.appendChild(el('div','vsq-line','Загружаем кошелёк…'));
+  Q.wallet(b).then(function(w){
+    box.textContent='';
+    if(!w){ box.appendChild(el('div','vsq-line','Кошелёк недоступен')); return; }
+    box.appendChild(el('div','vsq-wallet', ICON.snow+' '+w.snow+'    '+ICON.ice+' '+w.ice+'    '+ICON.tree+' '+w.tree));
+    box.appendChild(el('div','vsq-line','Заработано за сезон: '+w.earned_snow+' ❄'));
+  },function(){ box.textContent=''; box.appendChild(el('div','vsq-line','Кошелёк временно недоступен')); });
+}
+
+function render(){
+  root.textContent='';
+  root.appendChild(el('div','vsq-title big','Квесты сезона'));
+  root.appendChild(el('div','vsq-line','Сезон до 1 марта. Квесты выполняются в партии, награды идут в кошелёк.'));
+  var wallet=el('div','vsq-box'); root.appendChild(wallet); renderWallet(wallet);
+  var link=el('div','vsq-box'); root.appendChild(link); renderLink(link);
+  if(window.VSQ_HOOK&&VSQ_HOOK.canDeclareEmpire&&VSQ_HOOK.canDeclareEmpire()){
+    var emp=el('button','vsq-btn primary','🏛 Объявить Империей (квест «Эпоха»)');
+    emp.style.width='100%';
+    emp.addEventListener('click',function(){ VSQ_HOOK.declareEmpire(); render(); });
+    root.appendChild(emp);
+  }
+  root.appendChild(el('div','vsq-sub','Сегодня'));
+  var list=el('div'); root.appendChild(list); renderSlots(list);
+  root.appendChild(el('div','vsq-msg'));
+}
+
+render();
+window.VS_QUESTS_UI={render:render};
+})();
+</script>
+<script id="vs-quests-events">
+(function(){
+'use strict';
+var Q=window.VESTARA_QUESTS; if(!Q) return;
+var pending=[], prevTrade=null, prevOwned=null;
+
+function st(){ try{ var v=JSON.parse(localStorage.getItem('vs_quest_state')||'null'); if(v&&v.done) return v; }catch(e){} return Q.emptyState(); }
+function save(s){ try{ localStorage.setItem('vs_quest_state',JSON.stringify(s)); }catch(e){} }
+function base(){ return (window.VS_GUARD&&window.VS_GUARD.api&&window.VS_GUARD.api())||''; }
+function me(){ return (typeof G!=='undefined'&&G&&G.player)?G.player:null; }
+function myNation(){ return me()&&G.nations?G.nations[me()]:null; }
+function ownedRegions(){
+  var out=[]; (G.regions||[]).forEach(function(r){ if(r.owner===me()) out.push(r.name); }); return out;
+}
+function tradeMap(){
+  var n=myNation(), m={}; if(!n||!n.trade) return m;
+  Object.keys(n.trade).forEach(function(k){ m[k]=Number(n.trade[k])||0; }); return m;
+}
+function push(name){ pending.push(name); }
+
+/* Контекст для проверки условий: снимок состояния страны на момент закрытия хода */
+function ctxNow(){
+  var n=myNation(), rel=n&&n.relations?n.relations:{}, vals=Object.keys(rel).map(function(k){return Number(rel[k])||0;});
+  var owned=ownedRegions(), lost=0, gained=0, partners=[];
+  if(prevOwned){
+    lost=prevOwned.filter(function(x){return owned.indexOf(x)<0;}).length;
+    gained=owned.filter(function(x){return prevOwned.indexOf(x)<0;}).length;
+  }
+  var tm=tradeMap();
+  if(prevTrade){ Object.keys(tm).forEach(function(k){ if(tm[k]>(prevTrade[k]||0)) partners.push(k); }); }
+  if(gained>0) push('regionCaptured');
+  partners.forEach(function(){ push('trade'); });
+  return {
+    stats:{ treasury:G.stats.treasury, military:G.stats.military, stability:G.stats.stability, prestige:G.stats.prestige },
+    turn:G.turn,
+    minRelation: vals.length?Math.min.apply(null,vals):0,
+    maxRelation: vals.length?Math.max.apply(null,vals):0,
+    alliesCount: vals.filter(function(v){return v>=70;}).length,
+    regionsLost: lost,
+    events: pending.slice(),
+    tradePartners: partners
+  };
+}
+
+function applyEvaluation(){
+  var b=base(), s=st(), now=Date.now(), ctx=ctxNow(), finished=[];
+  Q.slots(s,now).forEach(function(q){
+    var r=Q.evaluate(s,q,ctx,now,Math.random);
+    if(r.done) finished.push(q.id);
+  });
+  // Награда уходит в очередь; если браузер привязан, сразу отправляем
+  finished.forEach(function(id){
+    var qu=Q.queue(); qu.push({questId:id,at:now}); localStorage.setItem('vs_quest_queue',JSON.stringify(qu));
+  });
+  save(s);
+  pending=[]; prevTrade=tradeMap(); prevOwned=ownedRegions();
+  if(finished.length && b && Q.isLinked()) Q.flushQueue(b).then(refresh,refresh); else refresh();
+  return finished;
+}
+function refresh(){ try{ if(window.VS_QUESTS_UI) VS_QUESTS_UI.render(); }catch(e){} }
+
+/* Объявление Империи (после 20 хода): бросок шанса срабатывает сразу */
+function declareEmpire(){
+  if(!me()) return;
+  push('declareEmpire');
+  return applyEvaluation();
+}
+
+/* Клики: разделы, советник, карта */
+document.addEventListener('click',function(e){
+  var t=e.target;
+  if(t.closest&&t.closest('.tab-btn[data-tab], .vs-bnav button, .vs-groups button, .vs-menu-btn')) push('openSection');
+  if(t.closest&&t.closest('#btn-advisor-send, #btn-advisor-advice')) push('askAdvisor');
+  if(t.closest&&t.closest('section#main')) push('pickCountry');
+},true);
+
+/* Ход закрыт: вызывается из игры сразу после G.turn++ */
+window.VSQ_HOOK={
+  turnCommitted:function(){
+    if(typeof G==='undefined'||!G||!G.stats) return;
+    if(prevOwned===null){ prevOwned=ownedRegions(); prevTrade=tradeMap(); return; }
+    applyEvaluation();
+  },
+  declareEmpire:declareEmpire,
+  openWinners:function(){ push('openWinners'); },
+  canDeclareEmpire:function(){ var s=st(); return !!me() && G.turn>=Q.EMPIRE_TURN && !s.done.h_empire && !(s.progress.h_empire&&s.progress.h_empire.rolled); }
+};
+})();
+</script>
+<script id="vs-shop-ui">
+(function(){
+'use strict';
+var Q=window.VESTARA_QUESTS, root=document.getElementById('vss-root');
+if(!Q||!root) return;
+var ICON={snow:'❄',ice:'🧊',tree:'🎄'};
+var st=document.createElement('style');
+st.textContent='#vss-root{padding:12px;color:var(--text,#e6e9ef);font:14px/1.45 system-ui,sans-serif}'+
+'#vss-root .vss-title{font-weight:600;font-size:17px;color:var(--accent,#d4af37);margin:4px 0}'+
+'#vss-root .vss-line{color:var(--dim,#aeb6c4);font-size:13px;margin:4px 0}'+
+'#vss-root .vss-sub{margin:14px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim,#8b93a3)}'+
+'#vss-root .vss-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}'+
+'#vss-root .vss-item{border:1px solid var(--border,#2a3342);border-radius:10px;padding:9px;background:var(--panel,#151b24);display:flex;flex-direction:column;gap:6px}'+
+'#vss-root .vss-item.owned{border-color:#3fb950}'+
+'#vss-root .vss-name{font-weight:600;font-size:13px}'+
+'#vss-root .vss-price{font-size:12px;color:var(--accent,#d4af37)}'+
+'#vss-root .vss-btn{background:transparent;border:1px solid var(--border,#2a3342);border-radius:8px;padding:7px 8px;color:inherit;cursor:pointer;font-size:13px}'+
+'#vss-root .vss-btn.primary{background:var(--accent,#d4af37);border-color:var(--accent,#d4af37);color:#111;font-weight:600}'+
+'#vss-root .vss-btn[disabled]{opacity:.5}'+
+'#vss-root .vss-msg{min-height:18px;margin:8px 0;font-size:13px}#vss-root .vss-msg.err{color:#ff7b72}#vss-root .vss-msg.ok{color:#3fb950}'+
+'#vss-root .vss-row{display:flex;gap:6px;flex-wrap:wrap}'+
+'#vss-root .vss-board div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border,#2a3342);font-size:13px}'+
+'#vss-preview{position:fixed;inset:0;z-index:2147483100;background:rgba(5,6,10,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px}'+
+'#vss-preview canvas{width:min(90vw,420px);height:min(60vh,420px);border-radius:12px}'+
+'#vss-preview .vss-pt{color:#e6e9ef;font-size:15px;font-weight:600}';
+document.head.appendChild(st);
+
+var owned=[], wallet=null, catalog=null, msgEl=null;
+function base(){ return (window.VS_GUARD&&window.VS_GUARD.api&&window.VS_GUARD.api())||''; }
+function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+function say(text,err){ if(msgEl){ msgEl.textContent=text; msgEl.className='vss-msg '+(err?'err':'ok'); } }
+function priceText(x){ return x.price+' '+ICON[x.cur]; }
+
+/* Предпросмотр 3D-модели (крутится, закрывается по нажатию) */
+var preview=null;
+function showPreview(item){
+  if(!window.VSKINS || !window.THREE){ say('Предпросмотр недоступен на этом устройстве',true); return; }
+  closePreview();
+  var wrap=el('div'); wrap.id='vss-preview';
+  var cvs=document.createElement('canvas');
+  var title=el('div','vss-pt',item.name+' · '+priceText(item));
+  var close=el('button','vss-btn','Закрыть'); close.addEventListener('click',closePreview);
+  wrap.appendChild(cvs); wrap.appendChild(title); wrap.appendChild(close);
+  document.body.appendChild(wrap);
+  var T=window.THREE, r=new T.WebGLRenderer({canvas:cvs,antialias:true,alpha:true});
+  r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  r.setSize(420,420,false);
+  var sc=new T.Scene(); sc.add(new T.AmbientLight(0xffffff,.7));
+  var dl=new T.DirectionalLight(0xffffff,.8); dl.position.set(3,6,4); sc.add(dl);
+  var cam=new T.PerspectiveCamera(35,1,.1,200);
+  var mesh=VSKINS.get(item.id,{main:0xc0392b,accent:0xf1c40f,dark:0x222222});
+  var box=new T.Box3().setFromObject(mesh), size=box.getSize(new T.Vector3()), c=box.getCenter(new T.Vector3());
+  mesh.position.sub(c); var k=1.6/Math.max(size.x,size.y,size.z,0.01); mesh.scale.setScalar(k);
+  sc.add(mesh); cam.position.set(0,1.1,3.2); cam.lookAt(0,0,0);
+  var raf=0, t=0;
+  function loop(){ t+=0.01; mesh.rotation.y=t; r.render(sc,cam); raf=requestAnimationFrame(loop); }
+  loop();
+  preview={wrap:wrap,renderer:r,raf:raf,stop:function(){ cancelAnimationFrame(raf); r.dispose(); }};
+  preview.raf=raf;
+  // raf переписывается в loop; сохраняем актуальный id
+  preview.getRaf=function(){ return raf; };
+  preview.stop=function(){ cancelAnimationFrame(raf); r.dispose(); };
+}
+function closePreview(){
+  if(!preview) return;
+  if(preview.stop) preview.stop();
+  if(preview.wrap&&preview.wrap.parentNode) preview.wrap.parentNode.removeChild(preview.wrap);
+  preview=null;
+}
+
+function buy(item,btn){
+  var b=base(); if(!b){ say('Сервер не настроен',true); return; }
+  if(!Q.isLinked()){ say('Сначала привяжите браузер: команда /link в боте',true); return; }
+  btn.disabled=true; say('Покупаем…');
+  Q.buyItem(b,item.id).then(function(r){
+    owned=r.owned||owned; wallet=r.wallet||wallet;
+    say('Куплено: '+item.name+'. Предмет в инвентаре.');
+    render();
+  },function(e){
+    btn.disabled=false;
+    var m=(e&&e.message)||'';
+    say(m==='funds'||/funds/.test(m)?'Не хватает '+(item.cur==='snow'?'❄':item.cur==='ice'?'🧊':'🎄')+' для покупки':
+        /owned/.test(m)?'Этот предмет уже есть в инвентаре':
+        'Покупка не прошла',true);
+  });
+}
+
+function renderCatalog(list){
+  list.textContent='';
+  if(!catalog){ list.appendChild(el('div','vss-line','Загружаем каталог…')); return; }
+  var groups={};
+  catalog.forEach(function(x){ (groups[x.category]||(groups[x.category]=[])).push(x); });
+  Object.keys(groups).forEach(function(cat){
+    list.appendChild(el('div','vss-sub',cat));
+    var grid=el('div','vss-grid');
+    groups[cat].forEach(function(x){
+      var has=owned.indexOf(x.id)>=0;
+      var card=el('div','vss-item'+(has?' owned':''));
+      card.appendChild(el('div','vss-name',x.name));
+      card.appendChild(el('div','vss-price',has?'✓ в инвентаре':priceText(x)));
+      var row=el('div','vss-row');
+      var pv=el('button','vss-btn','Посмотреть'); pv.addEventListener('click',function(){ showPreview(x); });
+      row.appendChild(pv);
+      if(!has){
+        var bu=el('button','vss-btn primary','Купить');
+        bu.addEventListener('click',function(){ buy(x,bu); });
+        row.appendChild(bu);
+      }
+      card.appendChild(row);
+      grid.appendChild(card);
+    });
+    list.appendChild(grid);
+  });
+}
+
+function renderInventory(box){
+  box.textContent='';
+  box.appendChild(el('div','vss-sub','Инвентарь'));
+  if(!owned.length){ box.appendChild(el('div','vss-line','Пока пусто. Купите предмет выше.')); return; }
+  var names={}; (catalog||[]).forEach(function(x){ names[x.id]=x.name; });
+  var grid=el('div','vss-grid');
+  owned.forEach(function(id){ grid.appendChild(el('div','vss-item owned',names[id]||id)); });
+  box.appendChild(grid);
+}
+
+function renderBoard(box){
+  box.textContent='';
+  box.appendChild(el('div','vss-sub','Победители сезона'));
+  var b=base(); if(!b){ box.appendChild(el('div','vss-line','Сервер не настроен')); return; }
+  var load=el('div','vss-line','Загружаем…'); box.appendChild(load);
+  Q.leaderboard(b).then(function(d){
+    box.removeChild(load);
+    if(!d||!d.top||!d.top.length){ box.appendChild(el('div','vss-line','Пока никто не заработал валюту в этом сезоне.')); return; }
+    var table=el('div','vss-board');
+    d.top.forEach(function(row,i){
+      var line=el('div'); line.appendChild(el('span',null,(i+1)+'. '+row.name)); line.appendChild(el('span',null,row.earned+' ❄')); table.appendChild(line);
+    });
+    box.appendChild(table);
+    if(window.VSQ_HOOK&&VSQ_HOOK.openWinners) VSQ_HOOK.openWinners();
+  },function(){ load.textContent='Таблица временно недоступна'; });
+}
+
+function render(){
+  root.textContent='';
+  root.appendChild(el('div','vss-title','Магазин'));
+  var wbox=el('div','vss-line');
+  root.appendChild(wbox);
+  if(wallet){ wbox.textContent='Кошелёк: '+ICON.snow+' '+wallet.snow+'   '+ICON.ice+' '+wallet.ice+'   '+ICON.tree+' '+wallet.tree; }
+  else if(!Q.isLinked()) wbox.textContent='Привяжите браузер в разделе «Квесты», чтобы покупать.';
+  else wbox.textContent='Кошелёк загружается…';
+  msgEl=el('div','vss-msg'); root.appendChild(msgEl);
+  var cat=el('div'); root.appendChild(cat); renderCatalog(cat);
+  var inv=el('div'); root.appendChild(inv); renderInventory(inv);
+  var board=el('div'); root.appendChild(board); renderBoard(board);
+}
+
+function load(){
+  var b=base();
+  Q.shopCatalog(b).then(function(d){ catalog=d.items||[]; render(); },function(){ catalog=[]; render(); });
+  if(Q.isLinked()&&b){
+    Q.inventory(b).then(function(d){ owned=d.owned||[]; render(); },function(){});
+    Q.wallet(b).then(function(w){ wallet=w; render(); },function(){});
+  }
+}
+render();
+load();
+window.VS_SHOP_UI={reload:load};
+})();
+</script>
 </body>
 </html>
