@@ -16788,6 +16788,7 @@ window.OFF = { hostMake: hostMake, hostAccept: hostAccept, joinMake: joinMake, c
 <script src="army.js"></script>
 <script src="three.min.js"></script>
 <script src="VSKINS-winter-decorations.js"></script>
+<script src="VSKINS-models-v3.js"></script>
 <script src="vehicles3d.js"></script>
 <script src="world3d.js"></script>
 <script src="newsimg.js"></script>
@@ -16925,7 +16926,8 @@ window.OFF = { hostMake: hostMake, hostAccept: hostAccept, joinMake: joinMake, c
   }
 
   var GROUPS=[
-    {id:'overview',label:'Обзор',tabs:['log','news','regions','unrest','leader','notes','quests','shop']},
+    {id:'overview',label:'Обзор',tabs:['log','news','regions','unrest','leader','notes','quests']},
+    {id:'shop',label:'Магазин',tabs:['shop']},
     {id:'diplo',label:'Дипломатия',tabs:['diplomacy','playerdiplo','chat','secret','intel']},
     {id:'army',label:'Армия',tabs:[],launchTitle:'Модули',launch:[
       {label:'Армия',hint:'Соединения и Генштаб',find:armyBtn},
@@ -17414,8 +17416,8 @@ function buy(item,btn){
   btn.disabled=true; say('Покупаем…');
   Q.buyItem(b,item.id).then(function(r){
     owned=r.owned||owned; wallet=r.wallet||wallet;
-    say('Куплено: '+item.name+'. Предмет в инвентаре.');
     render();
+    say('Куплено: '+item.name+'. Предмет в инвентаре.');
   },function(e){
     btn.disabled=false;
     var m=(e&&e.message)||'';
@@ -17468,6 +17470,7 @@ function renderBoard(box){
   box.appendChild(el('div','vss-sub','Победители сезона'));
   var b=base(); if(!b){ box.appendChild(el('div','vss-line','Сервер не настроен')); return; }
   var load=el('div','vss-line','Загружаем…'); box.appendChild(load);
+  if(window.VSQ_HOOK&&VSQ_HOOK.openWinners) VSQ_HOOK.openWinners();
   Q.leaderboard(b).then(function(d){
     box.removeChild(load);
     if(!d||!d.top||!d.top.length){ box.appendChild(el('div','vss-line','Пока никто не заработал валюту в этом сезоне.')); return; }
@@ -17476,7 +17479,6 @@ function renderBoard(box){
       var line=el('div'); line.appendChild(el('span',null,(i+1)+'. '+row.name)); line.appendChild(el('span',null,row.earned+' ❄')); table.appendChild(line);
     });
     box.appendChild(table);
-    if(window.VSQ_HOOK&&VSQ_HOOK.openWinners) VSQ_HOOK.openWinners();
   },function(){ load.textContent='Таблица временно недоступна'; });
 }
 
