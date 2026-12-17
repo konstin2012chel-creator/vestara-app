@@ -1,45 +1,93 @@
-/* VESTARA — локальная языковая модель в браузере (WebLLM + WebGPU).
-   Модель выполняется на устройстве игрока; внешний API-ключ и платный inference не нужны. */
+/* VESTARA — локальная языковая модель в браузере.
+   Два движка:
+     • WebLLM + WebGPU — быстрые модели Qwen3 на видеокарте (ПК, Android Chrome с WebGPU).
+     • Transformers.js + ONNX (WebAssembly/CPU) — Qwen2.5 0.5B, работает там, где нет WebGPU
+       (iPhone/iPad, Telegram/внутренние браузеры, старые устройства). Медленнее, но работает.
+   Если выбранная модель не загрузилась, модуль сам пробует следующую, включая CPU-вариант.
+   Внешний API-ключ и платный inference не нужны. */
 (function (global) {
   'use strict';
 
+  // Версии зафиксированы. Не используйте «latest» и не меняйте без проверки на npm.
+  var WEBLLM_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.78';
+  var TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0/+esm';
+
   var STORAGE_KEY = 'vestara_local_ai_model';
-  var DEFAULT_MODEL = 'Qwen3-4B-q4f16_1-MLC';
+
+  // backend: 'webllm' — нужна видеокарта (WebGPU); 'transformers' — работает на процессоре (WASM).
+  // tier: 'pc' — мощный ПК, 'mid' — средний ПК/телефон, 'light' — любой телефон.
   var MODEL_INFO = {
-    'Qwen3-4B-q4f16_1-MLC': {
-      title: 'Qwen3 4B — лучшее качество',
-      memory: 'около 3,4 ГБ видеопамяти'
+    'Qwen3-8B-q4f16_1-MLC': { backend: 'webllm', tier: 'pc', title: 'Qwen3 8B — максимальное качество', memory: 'около 5,6 ГБ видеопамяти' },
+    'Qwen3-4B-q4f16_1-MLC': { backend: 'webllm', tier: 'pc', title: 'Qwen3 4B — хорошее качество', memory: 'около 3,4 ГБ видеопамяти' },
+    'Qwen2.5-3B-Instruct-q4f16_1-MLC': { backend: 'webllm', tier: 'pc', title: 'Qwen2.5 3B — хороший русский', memory: 'около 2,4 ГБ видеопамяти' },
+    'Qwen3-1.7B-q4f16_1-MLC': { backend: 'webllm', tier: 'mid', title: 'Qwen3 1.7B — для средних устройств', memory: 'около 2,0 ГБ видеопамяти' },
+    'Qwen3-0.6B-q4f16_1-MLC': { backend: 'webllm', tier: 'light', title: 'Qwen3 0.6B — лёгкая', memory: 'около 1,4 ГБ видеопамяти' },
+    'SmolLM2-360M-Instruct-q4f16_1-MLC': { backend: 'webllm', tier: 'light', title: 'SmolLM2 360M — самая лёгкая, слабее в русском', memory: 'около 0,4 ГБ видеопамяти' },
+    'Qwen3-0.6B-ONNX-CPU': {
+      backend: 'transformers', repo: 'onnx-community/Qwen3-0.6B-ONNX', tier: 'light',
+      title: 'Qwen3 0.6B — телефоны без WebGPU, хороший русский', memory: 'около 0,5 ГБ памяти браузера'
     },
-    'Qwen3-1.7B-q4f16_1-MLC': {
-      title: 'Qwen3 1.7B — для менее мощных ПК',
-      memory: 'около 2,0 ГБ видеопамяти'
+    'Qwen2.5-0.5B-Instruct-CPU': {
+      backend: 'transformers', repo: 'onnx-community/Qwen2.5-0.5B-Instruct', tier: 'light',
+      title: 'Qwen2.5 0.5B — телефоны без WebGPU', memory: 'около 0,6 ГБ памяти браузера'
     },
-    'Qwen3-0.6B-q4f16_1-MLC': {
-      title: 'Qwen3 0.6B — самый лёгкий вариант',
-      memory: 'около 1,4 ГБ видеопамяти'
+    'SmolLM2-360M-Instruct-CPU': {
+      backend: 'transformers', repo: 'HuggingFaceTB/SmolLM2-360M-Instruct', tier: 'light',
+      title: 'SmolLM2 360M — самая лёгкая, слабее в русском', memory: 'около 0,4 ГБ памяти браузера'
     }
   };
 
-  var selectedModel = DEFAULT_MODEL;
-  var engine = null;
+  // Порядок попыток: от самой сильной модели к самой лёгкой. Если модель не запустилась, берём следующую.
+  var GPU_ORDER = [
+    'Qwen3-8B-q4f16_1-MLC',
+    'Qwen3-4B-q4f16_1-MLC',
+    'Qwen2.5-3B-Instruct-q4f16_1-MLC',
+    'Qwen3-1.7B-q4f16_1-MLC',
+    'Qwen3-0.6B-q4f16_1-MLC',
+    'SmolLM2-360M-Instruct-q4f16_1-MLC'
+  ];
+  var CPU_ORDER = [
+    'Qwen3-0.6B-ONNX-CPU',
+    'Qwen2.5-0.5B-Instruct-CPU',
+    'SmolLM2-360M-Instruct-CPU'
+  ];
+  var CPU_MODEL = CPU_ORDER[0];
+
+  var SYSTEM_PROMPT = 'Ты — игровой ИИ-движок геополитической стратегии VESTARA. Внимательно выполняй инструкции запроса. ' +
+    'Для игровых ходов возвращай только один корректный JSON-объект по заданной схеме, без Markdown, пояснений и текста до или после объекта. ' +
+    'Не выдумывай несуществующие страны и не смешивай эпохи. Отвечай по-русски, кроме явно запрошенных английских image_prompt.';
+
+  function hasWebGpu() { return !!(global.navigator && global.navigator.gpu); }
+
+  var selectedModel = hasWebGpu() ? 'Qwen3-4B-q4f16_1-MLC' : CPU_MODEL;
+  var engine = null;          // { id, chat(messages) -> Promise<string>, unload(), clearCache() }
   var loadedModel = '';
   var enginePromise = null;
-  var runtimePromise = null;
   var repairPromise = null;
-  // WebLLM engines are not safe to unload while a completion is still using them.
-  // Serialize all public engine operations (generation and manual load) to avoid
-  // races where one request disposes the engine used by another request.
-  var engineOperationQueue = Promise.resolve();
+  var operationQueue = Promise.resolve();   // все операции с движком идут по очереди
+  var libPromises = {};
   var statusText = 'Модель ещё не загружена. Загрузка начнётся при первом запросе к ИИ.';
   var state = 'idle';
 
   try {
     var saved = localStorage.getItem(STORAGE_KEY);
     if (saved && MODEL_INFO[saved]) selectedModel = saved;
-  } catch (e) { /* private browsing / storage disabled */ }
+  } catch (e) { /* режим приватного просмотра или хранилище отключено */ }
 
   function $(id) { return document.getElementById(id); }
+  function noop() {}
 
+  function friendly(message, cause) {
+    var err = new Error(message);
+    err.name = 'VESTARALocalAIError';
+    err.vestaraFriendly = true;
+    err.cause = cause;
+    return err;
+  }
+
+  function errorMessage(err) { return String(err && (err.message || err) || ''); }
+
+  /* ---------- статус и интерфейс ---------- */
   function setStatus(message, nextState) {
     statusText = String(message || '');
     if (nextState) state = nextState;
@@ -52,16 +100,8 @@
       errorBox.hidden = state !== 'error';
       errorBox.textContent = state === 'error' ? statusText : '';
     }
-    // Если видеокарта недоступна, переустановка модели не поможет: прячем кнопки «Восстановить».
-    var noGpu = state === 'error' && /графический адаптер не найден|видеокарта этого устройства не подходит/.test(statusText);
     var repairButton = $('localAiRepairButton');
-    if (repairButton) { repairButton.disabled = state === 'loading'; repairButton.hidden = noGpu; }
-    var modalRepair = $('localAiRecoveryRepair');
-    if (modalRepair) modalRepair.hidden = noGpu;
-    var modalRetry = $('localAiRecoveryRetry');
-    if (modalRetry) modalRetry.hidden = noGpu;
-    var modalApi = $('localAiRecoveryApi');
-    if (modalApi) modalApi.classList.toggle('primary', noGpu);
+    if (repairButton) { repairButton.disabled = state === 'loading'; }
 
     var recoveryModal = $('localAiRecoveryModal');
     var recoveryMessage = $('localAiRecoveryMessage');
@@ -85,7 +125,7 @@
   function setModel(modelId) {
     if (!MODEL_INFO[modelId]) throw new Error('Выбрана неизвестная локальная модель.');
     selectedModel = modelId;
-    try { localStorage.setItem(STORAGE_KEY, modelId); } catch (e) { /* optional preference */ }
+    try { localStorage.setItem(STORAGE_KEY, modelId); } catch (e) { /* необязательная настройка */ }
     if (loadedModel && loadedModel !== selectedModel) {
       setStatus('Выбрана ' + MODEL_INFO[selectedModel].title + '. Она будет загружена при следующем запросе.', 'idle');
     } else if (isLoaded()) {
@@ -94,321 +134,220 @@
     return selectedModel;
   }
 
-  function loadRuntime() {
-    if (runtimePromise) return runtimePromise;
-    runtimePromise = import('https://esm.run/@mlc-ai/web-llm@0.2.89').catch(function (err) {
-      runtimePromise = null;
-      throw new Error('Не удалось загрузить движок локального ИИ из CDN. Проверьте подключение к интернету и повторите попытку. ' + (err && err.message ? err.message : ''));
+  /* ---------- загрузка библиотек ---------- */
+  function importLib(url, label) {
+    if (libPromises[url]) return libPromises[url];
+    libPromises[url] = import(url).catch(function (err) {
+      delete libPromises[url];
+      throw friendly('Не удалось загрузить ' + label + ' с CDN. Проверьте интернет и обновите страницу. ' + errorMessage(err), err);
     });
-    return runtimePromise;
+    return libPromises[url];
   }
 
-  var FALLBACK_ORDER = [
-    'Qwen3-4B-q4f16_1-MLC',
-    'Qwen3-1.7B-q4f16_1-MLC',
-    'Qwen3-0.6B-q4f16_1-MLC'
-  ];
-
-  function errorMessage(err) {
-    return String(err && (err.message || err) || '');
+  /* ---------- бэкенды ---------- */
+  function stripThinking(text) {
+    return String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<\/?think>/gi, '').trim();
   }
 
-  function diagnoseError(err) {
-    if (err && err.vestaraFriendly) return err.message;
-    var raw = errorMessage(err).replace(/\s+/g, ' ').trim();
-    var lower = raw.toLowerCase();
-    var reason = '';
-    var action = '';
+  async function openWebLlmModel(modelId, onProgress) {
+    if (!hasWebGpu()) throw friendly('В этом браузере нет WebGPU, поэтому видеокарта не используется. Выберите модель «работает без видеокарты».');
+    var adapter = await global.navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ||
+      await global.navigator.gpu.requestAdapter();
+    if (!adapter) throw friendly('WebGPU не нашёл совместимый графический ускоритель на этом устройстве.');
 
-    if (!global.navigator || !global.navigator.gpu) {
-      reason = 'Браузер не предоставляет WebGPU — локальная модель не может использовать видеокарту.';
-      action = 'Откройте актуальный Chrome или Edge, включите аппаратное ускорение в настройках браузера и перезапустите его. Либо выберите собственный API в настройках VESTARA.';
-    } else if (/не нашёл совместимый|adapter|webgpu не нашёл/i.test(raw)) {
-      var mobile = /Android|iPhone|iPad|iPod|Mobile/i.test((global.navigator && global.navigator.userAgent) || '');
-      reason = mobile
-        ? 'Локальная модель работает через видеокарту (WebGPU), а на телефонах и планшетах этот режим обычно недоступен.'
-        : 'Браузер поддерживает WebGPU, но не может получить доступ к видеокарте (графический адаптер не найден). ' +
-          'Так бывает на старых или заблокированных драйверах, в браузерах без WebGPU и при выключенном аппаратном ускорении.';
-      action = 'Переустановка модели здесь не поможет. Выберите собственный API в настройках VESTARA: он работает на любом устройстве и не требует видеокарты.' +
-        (mobile ? '' : ' На компьютере можно также открыть игру в актуальном Chrome или Edge с включённым аппаратным ускорением.');
-    } else if (/exceeds limit|maxCompute\w*|requested=\d+, limit=\d+/i.test(raw)) {
-      // Видеокарта есть и работает, но её лимиты меньше, чем требует модель. Повтор не поможет.
-      reason = 'Видеокарта этого устройства не подходит для локальной модели: её лимиты меньше, чем требует модель ' +
-        '(видеокарта видна браузеру, но не вытягивает нужные вычисления).';
-      action = 'Переустановка и обновление модели здесь не помогут. Выберите собственный API в настройках VESTARA: он работает на любом устройстве.';
-    } else if (/shader[- ]f16|float16|f16.*not supported|unsupported.*f16/i.test(raw)) {
-      reason = 'Видеокарта или её драйвер не поддерживает нужный режим вычислений (shader-f16), который требуется выбранной сборке модели.';
-      action = 'Обновите драйвер видеокарты или попробуйте более совместимый браузер. Если проблема остаётся, используйте собственный API.';
-    } else if (/device\s+was\s+lost|gpudevicelost|device\s+lost|insufficient\s+memory|out\s+of\s+memory|allocation\s+failed|gpu.*memory/i.test(raw)) {
-      reason = 'Браузер потерял доступ к видеокарте: вероятно, не хватило видеопамяти или графический драйвер сбросил устройство.';
-      action = 'Закройте игры и тяжёлые вкладки, перезапустите браузер и выберите Qwen3 1.7B или 0.6B. Для повторной загрузки повреждённой модели нажмите «Восстановить ИИ».';
-    } else if (/quota|storage\s+full|disk\s+full|no\s+space|exceeded.*storage/i.test(raw)) {
-      reason = 'В браузере недостаточно места для сохранения файлов модели.';
-      action = 'Освободите место на диске и в хранилище сайта, затем нажмите «Восстановить ИИ». Сохранения игры эта операция не удаляет.';
-    } else if (/failed\s+to\s+fetch|networkerror|network\s+error|err_internet_disconnected|err_name_not_resolved|err_connection|load\s+failed|fetch.*failed/i.test(raw)) {
-      reason = 'Не удалось скачать файлы модели: соединение с сервером модели или CDN прервалось либо заблокировано.';
-      action = 'Проверьте интернет, отключите блокирующее расширение/VPN для проверки и повторите загрузку. Уже скачанные файлы игры и сохранения не затрагиваются.';
-    } else if (/integrity|checksum|corrupt|unexpected end|invalid.*cache|cache.*invalid|failed.*decode/i.test(raw)) {
-      reason = 'Файлы модели в браузерном кэше повреждены или скачаны не полностью.';
-      action = 'Нажмите «Восстановить ИИ»: VESTARA удалит кэш только выбранной модели и скачает её заново.';
-    } else if (/object\s+has\s+already\s+been\s+disposed|already\s+disposed|model\s+(?:is\s+)?not\s+loaded/i.test(raw)) {
-      reason = 'Внутренний движок ИИ потерял загруженную модель или использовал уже закрытый экземпляр.';
-      action = 'Нажмите «Восстановить ИИ», чтобы удалить локальный кэш выбранной модели и загрузить её заново. Если повторится, выберите модель меньшего размера.';
-    } else if (/webgpu|adapter|gpu/i.test(lower)) {
-      reason = 'Не удалось подготовить графический ускоритель для локальной модели.';
-      action = 'Обновите Chrome/Edge и драйвер видеокарты, включите аппаратное ускорение и попробуйте Qwen3 0.6B.';
+    var lib = await importLib(WEBLLM_URL, 'движок WebLLM');
+    var known = lib.prebuiltAppConfig && lib.prebuiltAppConfig.model_list &&
+      lib.prebuiltAppConfig.model_list.some(function (m) { return m.model_id === modelId; });
+    if (!known) throw friendly('Модель ' + modelId + ' отсутствует в этой версии WebLLM.');
+
+    var config = { initProgressCallback: function (p) { onProgress(p && p.text ? p.text : 'Загрузка модели…'); } };
+    var inst;
+    if (typeof lib.MLCEngine === 'function') {
+      inst = new lib.MLCEngine(config);
+      await inst.reload(modelId);
     } else {
-      reason = raw ? 'Движок локального ИИ вернул ошибку, которую не удалось отнести к стандартным причинам.' : 'Причина не передана браузером.';
-      action = 'Нажмите «Восстановить ИИ», чтобы удалить и заново скачать выбранную модель. Если ошибка повторится, переключитесь на собственный API.';
+      inst = await lib.CreateMLCEngine(modelId, config);
     }
+    if (!inst || !inst.chat || !inst.chat.completions) throw friendly('WebLLM не вернул готовый интерфейс чата.');
 
-    return 'Не удалось запустить бесплатный ИИ.\nПричина: ' + reason + '\nЧто сделать: ' + action +
-      (raw ? '\nТехническая деталь: ' + raw.slice(0, 260) : '');
+    return {
+      id: modelId,
+      chat: async function (messages) {
+        var res = await inst.chat.completions.create({ messages: messages, temperature: 0.35, top_p: 0.85, max_tokens: 2048, stream: false });
+        return res && res.choices && res.choices[0] && res.choices[0].message ? res.choices[0].message.content : '';
+      },
+      unload: async function () { if (typeof inst.unload === 'function') await inst.unload().catch(noop); },
+      clearCache: async function () {
+        if (typeof lib.deleteModelAllInfoInCache === 'function') await lib.deleteModelAllInfoInCache(modelId, lib.prebuiltAppConfig);
+      }
+    };
   }
 
-  function friendlyError(err) {
-    var wrapped = new Error(diagnoseError(err));
-    wrapped.name = 'VESTARALocalAIError';
-    wrapped.vestaraFriendly = true;
-    wrapped.cause = err;
-    return wrapped;
-  }
+  async function openTransformersModel(modelId, onProgress) {
+    var info = MODEL_INFO[modelId];
+    var tf = await importLib(TRANSFORMERS_URL, 'движок Transformers.js');
+    var progress = function (p) {
+      if (p && p.status === 'progress' && p.file) onProgress('Скачивается ' + p.file + ' — ' + Math.round(p.progress || 0) + '%');
+      else if (p && p.status) onProgress('Подготовка модели…');
+    };
 
-  function isGpuLostError(err) {
-    var message = errorMessage(err);
-    return /device\s+was\s+lost|GPUDeviceLost|device\s+lost|insufficient\s+memory|out\s+of\s+memory|allocation\s+failed|GPU\s+.*lost/i.test(message);
-  }
+    var tokenizer = await tf.AutoTokenizer.from_pretrained(info.repo, { progress_callback: progress });
 
-  // WebLLM can retain a JS engine object after its internal model/device state was lost.
-  // In that case the next completion reports "Model not loaded" rather than GPUDeviceLost.
-  function isModelNotLoadedError(err) {
-    return /model\s+(?:is\s+)?not\s+loaded|ModelNotLoadedError|load(?:ing)?\s+the\s+model\s+before\s+trying\s+to\s+complete/i.test(errorMessage(err));
-  }
-
-  function isDisposedEngineError(err) {
-    return /object\s+has\s+already\s+been\s+disposed|already\s+disposed|disposed\s+object|object.*disposed/i.test(errorMessage(err));
-  }
-
-  function isRecoverableEngineError(err) {
-    return isGpuLostError(err) || isModelNotLoadedError(err) || isDisposedEngineError(err);
-  }
-
-  function enqueueEngineOperation(operation) {
-    // Keep the queue usable even when an operation rejects. The caller still
-    // receives its own rejection through `result`.
-    var result = engineOperationQueue.then(operation, operation);
-    engineOperationQueue = result.then(function () {}, function () {});
-    return result;
-  }
-
-  async function createLoadedEngine(webllm, modelId, config) {
-    // Use the explicit reload() lifecycle so readiness is tied to the completed model load.
-    if (typeof webllm.MLCEngine === 'function') {
-      var instance = new webllm.MLCEngine(config);
+    // Сначала пробуем видеокарту через WebGPU, если не вышло — процессор (WASM).
+    var model = null;
+    var attempts = hasWebGpu() ? [['webgpu', 'q4f16'], ['wasm', 'q4']] : [['wasm', 'q4']];
+    var lastError = null;
+    for (var i = 0; i < attempts.length && !model; i++) {
       try {
-        if (typeof instance.reload !== 'function') throw new Error('WebLLM MLCEngine does not expose reload().');
-        await instance.reload(modelId);
-        if (!instance.chat || !instance.chat.completions || typeof instance.chat.completions.create !== 'function') {
-          throw new Error('WebLLM завершил загрузку, но интерфейс chat.completions недоступен.');
-        }
-        return instance;
-      } catch (err) {
-        if (instance && typeof instance.unload === 'function') {
-          try { await instance.unload(); } catch (cleanupError) { /* ignore cleanup after failed reload */ }
-        }
-        throw err;
-      }
+        model = await tf.AutoModelForCausalLM.from_pretrained(info.repo, {
+          device: attempts[i][0], dtype: attempts[i][1], progress_callback: progress
+        });
+      } catch (err) { lastError = err; }
     }
+    if (!model) throw friendly('Не удалось загрузить модель на процессоре: ' + errorMessage(lastError), lastError);
 
-    // Compatibility fallback for WebLLM builds that only expose the factory.
-    if (typeof webllm.CreateMLCEngine === 'function') {
-      var created = await webllm.CreateMLCEngine(modelId, config);
-      if (!created || !created.chat || !created.chat.completions || typeof created.chat.completions.create !== 'function') {
-        throw new Error('WebLLM не вернул готовый интерфейс chat.completions.');
+    return {
+      id: modelId,
+      chat: async function (messages) {
+        var inputs = tokenizer.apply_chat_template(messages, { add_generation_prompt: true, return_dict: true, enable_thinking: false });
+        var promptLength = inputs.input_ids.dims[1];
+        var out = await model.generate(Object.assign({}, inputs, { max_new_tokens: 768, do_sample: false }));
+        var generated = out.slice(null, [promptLength, null]);
+        return tokenizer.batch_decode(generated, { skip_special_tokens: true })[0] || '';
+      },
+      unload: async function () { if (typeof model.dispose === 'function') await model.dispose().catch(noop); },
+      clearCache: async function () {
+        if (!global.caches) return;
+        var keys = await global.caches.keys();
+        await Promise.all(keys.filter(function (k) { return /transformers|onnx/i.test(k); }).map(function (k) { return global.caches.delete(k); }));
       }
-      return created;
-    }
-    throw new Error('Загруженный модуль WebLLM не содержит MLCEngine или CreateMLCEngine.');
+    };
   }
 
-  async function disposeEngine() {
+  function openModel(modelId, onProgress) {
+    var info = MODEL_INFO[modelId];
+    return info.backend === 'webllm' ? openWebLlmModel(modelId, onProgress) : openTransformersModel(modelId, onProgress);
+  }
+
+  /* ---------- порядок попыток ---------- */
+  // Для выбранной модели строим список: сама модель, затем более лёгкие GPU-модели, затем CPU-вариант.
+  // Если выбран CPU-вариант — дальше только он.
+  function candidatesFor(modelId) {
+    var info = MODEL_INFO[modelId];
+    var order = info.backend === 'webllm' ? GPU_ORDER : CPU_ORDER;
+    var start = order.indexOf(modelId);
+    var list = start >= 0 ? order.slice(start) : [modelId];
+    if (info.backend === 'webllm') list = list.concat(CPU_ORDER);
+    return list;
+  }
+
+  function unloadCurrent() {
     var old = engine;
     engine = null;
     loadedModel = '';
-    if (old && typeof old.unload === 'function') {
-      try { await old.unload(); } catch (e) { /* device may already be gone */ }
-    }
+    return old ? old.unload() : Promise.resolve();
   }
 
-  function nextSmallerModel(modelId) {
-    var index = FALLBACK_ORDER.indexOf(modelId);
-    return index >= 0 && index < FALLBACK_ORDER.length - 1 ? FALLBACK_ORDER[index + 1] : '';
+  function enqueue(fn) {
+    var run = operationQueue.then(fn, fn);
+    operationQueue = run.catch(noop);
+    return run;
   }
 
-  function persistModel(modelId) {
-    selectedModel = modelId;
-    try { localStorage.setItem(STORAGE_KEY, modelId); } catch (e) { /* optional preference */ }
-  }
-
-  async function load() {
-    if (isLoaded()) return engine;
+  /* ---------- загрузка с перебором моделей ---------- */
+  function load() {
+    if (isLoaded()) return Promise.resolve(engine);
     if (enginePromise) return enginePromise;
 
     enginePromise = (async function () {
-      if (!global.navigator || !global.navigator.gpu) {
-        throw new Error('В этом браузере нет WebGPU. Откройте актуальный Chrome или Edge с включённым аппаратным ускорением.');
-      }
+      var wanted = selectedModel;
+      var candidates = candidatesFor(wanted);
+      var lastError = null;
 
-      var webllm = await loadRuntime();
-      var modelAtStart = selectedModel;
-      var candidate = modelAtStart;
-      while (candidate) {
+      for (var i = 0; i < candidates.length; i++) {
+        var id = candidates[i];
         try {
-          setStatus('Проверка графического ускорителя…', 'loading');
-          // Сначала просим мощную видеокарту, затем любой доступный адаптер.
-          var adapter = await global.navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ||
-            await global.navigator.gpu.requestAdapter();
-          if (!adapter) throw new Error('WebGPU не нашёл совместимый графический ускоритель.');
-
-          var exists = webllm.prebuiltAppConfig && webllm.prebuiltAppConfig.model_list &&
-            webllm.prebuiltAppConfig.model_list.some(function (item) { return item.model_id === candidate; });
-          if (!exists) throw new Error('Выбранная модель отсутствует в текущей сборке WebLLM: ' + candidate);
-
-          await disposeEngine();
-          var config = {
-            initProgressCallback: function (progress) {
-              var message = progress && progress.text ? progress.text : 'Загрузка локальной модели…';
-              setStatus(message, 'loading');
-            }
-          };
-          setStatus('Подготовка ' + MODEL_INFO[candidate].title + ' (' + MODEL_INFO[candidate].memory + '). Первый запуск скачает файлы модели.', 'loading');
-          var loadedEngine = await createLoadedEngine(webllm, candidate, config);
-          // Publish the engine only after reload(modelId) has resolved successfully.
-          engine = loadedEngine;
-          loadedModel = candidate;
-          if (candidate !== modelAtStart) {
-            persistModel(candidate);
-            setStatus('Исходная модель не поместилась в память GPU. Автоматически выбрана более лёгкая: ' + MODEL_INFO[candidate].title + '.', 'ready');
+          await unloadCurrent();
+          setStatus('Подготовка: ' + MODEL_INFO[id].title + '…', 'loading');
+          var next = await openModel(id, function (text) { setStatus(text, 'loading'); });
+          engine = next;
+          loadedModel = id;
+          if (id !== wanted) {
+            setStatus('Выбранная модель недоступна на этом устройстве. Работает: ' + MODEL_INFO[id].title + '.', 'ready');
           } else {
-            setStatus('Локальный ИИ готов: ' + MODEL_INFO[loadedModel].title + '. Запросы выполняются на этом устройстве.', 'ready');
+            setStatus('Модель готова к работе: ' + MODEL_INFO[id].title + '.', 'ready');
           }
           return engine;
         } catch (err) {
-          await disposeEngine();
-          var smaller = nextSmallerModel(candidate);
-          if (!isRecoverableEngineError(err) || !smaller) throw err;
-          candidate = smaller;
-          persistModel(candidate);
-          setStatus('Видеопамяти не хватило. Переключаюсь на более лёгкую модель: ' + MODEL_INFO[candidate].title + '…', 'loading');
+          lastError = err;
+          setStatus('Не получилось с моделью «' + MODEL_INFO[id].title + '», пробую следующую…', 'loading');
         }
       }
-      throw new Error('Не удалось подобрать модель для доступной видеопамяти.');
-    })();
-
-    try {
-      return await enginePromise;
-    } catch (err) {
-      state = 'error';
-      var friendly = friendlyError(err);
-      setStatus(friendly.message, 'error');
-      throw friendly;
-    } finally {
+      throw friendly('Ни одна локальная модель не запустилась на этом устройстве. ' + errorMessage(lastError), lastError);
+    })().catch(function (err) {
       enginePromise = null;
-    }
+      var friendlyErr = err && err.vestaraFriendly ? err : friendly(errorMessage(err), err);
+      setStatus(friendlyErr.message, 'error');
+      throw friendlyErr;
+    }).then(function (e) { enginePromise = null; return e; });
+
+    return enginePromise;
   }
 
+  /* ---------- генерация ---------- */
   async function generateInternal(promptText) {
-    var attempts = 0;
-    var sameModelReloadAttempted = false;
-    while (attempts < FALLBACK_ORDER.length * 2) {
-      var activeEngine = await load();
+    var messages = [
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: String(promptText || '') }
+    ];
+    var attempt = 0;
+    while (true) {
+      var active = await load();
       setStatus('Локальная модель обрабатывает запрос…', 'loading');
       try {
-        var result = await activeEngine.chat.completions.create({
-          // A single-model WebLLM engine already knows its loaded model; do not
-          // pass a model selector that may refer to a stale/unloaded model id.
-          messages: [
-            {
-              role: 'system',
-              content: 'Ты — игровой ИИ-движок геополитической стратегии VESTARA. Внимательно выполняй инструкции запроса. Для игровых ходов возвращай только один корректный JSON-объект по заданной схеме, без Markdown, пояснений и текста до или после объекта. Не выдумывай несуществующие страны и не смешивай эпохи. Отвечай по-русски, кроме явно запрошенных английских image_prompt.'
-            },
-            { role: 'user', content: String(promptText || '') }
-          ],
-          temperature: 0.35,
-          top_p: 0.85,
-          max_tokens: 4096,
-          stream: false,
-          extra_body: { enable_thinking: false }
-        });
-        var content = result && result.choices && result.choices[0] && result.choices[0].message
-          ? result.choices[0].message.content : '';
-        if (Array.isArray(content)) content = content.map(function (part) { return part && part.text || ''; }).join('');
-        content = String(content || '').trim();
-        if (!content) throw new Error('Локальная модель вернула пустой ответ. Повторите запрос.');
-        setStatus('Локальный ИИ готов к следующему запросу.', 'ready');
+        var content = stripThinking(await active.chat(messages));
+        if (!content) throw friendly('Локальная модель вернула пустой ответ. Попробуйте ещё раз.');
+        setStatus('Модель готова к работе: ' + MODEL_INFO[loadedModel].title + '.', 'ready');
         return content;
       } catch (err) {
-        if (!isRecoverableEngineError(err)) {
-          var friendlyGenerationError = friendlyError(err);
-          setStatus(friendlyGenerationError.message, 'error');
-          throw friendlyGenerationError;
-        }
-
-        var failedModel = loadedModel || selectedModel;
-        await disposeEngine();
-        attempts++;
-
-        // A stale engine can lose its internal model without a GPUDeviceLost event.
-        // Retry the same model once with a fresh MLCEngine before downgrading quality.
-        if ((isModelNotLoadedError(err) || isDisposedEngineError(err)) && !sameModelReloadAttempted) {
-          sameModelReloadAttempted = true;
-          setStatus(isDisposedEngineError(err)
-            ? 'Движок был уничтожен во время запроса. Создаю новый экземпляр модели…'
-            : 'Модель была выгружена из памяти. Повторно загружаю её перед запросом…', 'loading');
+        // Движок мог потерять видеоконтекст или выгрузиться — один раз перезагружаем и повторяем.
+        if (attempt === 0 && /lost|disposed|not\s+loaded|out\s+of\s+memory/i.test(errorMessage(err))) {
+          attempt++;
+          await unloadCurrent();
           continue;
         }
-
-        var smaller = nextSmallerModel(failedModel);
-        if (smaller) {
-          persistModel(smaller);
-          sameModelReloadAttempted = false;
-          setStatus((isGpuLostError(err) ? 'GPU потерял устройство. ' : 'Не удалось восстановить состояние модели. ') +
-            'Перезапускаю ИИ на более лёгкой модели: ' + MODEL_INFO[smaller].title + '…', 'loading');
-          continue;
-        }
-
-        var finalRecoveryError = friendlyError(err);
-        setStatus('Локальный ИИ не смог восстановиться даже на самой лёгкой модели.\n' + finalRecoveryError.message, 'error');
-        throw finalRecoveryError;
+        throw err && err.vestaraFriendly ? err : friendly(errorMessage(err), err);
       }
     }
-    throw new Error('Не удалось восстановить локальный ИИ после нескольких попыток загрузки.');
   }
 
   function generate(promptText) {
-    return enqueueEngineOperation(function () { return generateInternal(promptText); });
+    return enqueue(function () { return generateInternal(promptText); });
   }
 
+  /* ---------- публичные действия из настроек ---------- */
   function loadFromSettings() {
     if (typeof global.noteVESTARALocalAIAccepted === 'function') global.noteVESTARALocalAIAccepted();
-    enqueueEngineOperation(function () { return load(); }).then(function () {
+    enqueue(function () { return load(); }).then(function () {
       if (typeof global.toast === 'function') global.toast('Локальный ИИ загружен и готов к игре.');
     }).catch(function (err) {
-      if (typeof global.toast === 'function') global.toast(err && err.message ? err.message : 'Не удалось загрузить локальную модель.');
+      if (typeof global.toast === 'function') global.toast(errorMessage(err));
     });
+  }
+
+  function retry() {
+    return enqueue(function () { return load(); });
   }
 
   function repairFromSettings() {
     if (repairPromise) return repairPromise;
     var modelToRepair = selectedModel;
     var confirmed = typeof global.confirm !== 'function' || global.confirm(
-      'VESTARA удалит файлы только выбранной локальной модели (' + modelToRepair + ') из хранилища этого браузера и скачает их заново. ' +
+      'VESTARA удалит файлы выбранной локальной модели (' + MODEL_INFO[modelToRepair].title + ') из хранилища этого браузера и скачает их заново. ' +
       'Сохранения игры, аккаунт и настройки API останутся нетронутыми. Продолжить?'
     );
     if (!confirmed) return Promise.resolve(false);
 
-    // If repair was started from the in-game error dialog, open settings so the
-    // user can watch download progress and still see the selected model.
     var settingsPanel = $('settingsModal');
     if (settingsPanel && settingsPanel.classList.contains('hidden')) {
       var settingsButton = $('btn-settings');
@@ -416,30 +355,23 @@
       else settingsPanel.classList.remove('hidden');
     }
 
-    repairPromise = enqueueEngineOperation(async function () {
-      setStatus('Шаг 1 из 3: безопасно останавливаю локальную модель…', 'loading');
-      await disposeEngine();
+    repairPromise = enqueue(async function () {
+      setStatus('Шаг 1 из 3: останавливаю локальную модель…', 'loading');
+      var current = engine;
+      await unloadCurrent();
       enginePromise = null;
 
-      setStatus('Шаг 2 из 3: удаляю кэш выбранной модели из браузера…', 'loading');
-      var webllm = await loadRuntime();
-      if (typeof webllm.deleteModelAllInfoInCache !== 'function') {
-        throw new Error('Подключённая версия WebLLM не предоставляет функцию удаления кэша модели. Обновите страницу и повторите попытку.');
-      }
-      await webllm.deleteModelAllInfoInCache(modelToRepair, webllm.prebuiltAppConfig);
+      setStatus('Шаг 2 из 3: удаляю кэш модели из браузера…', 'loading');
+      if (current && typeof current.clearCache === 'function') await current.clearCache().catch(noop);
 
-      setStatus('Шаг 3 из 3: файлы удалены. Скачиваю модель заново — не закрывайте вкладку…', 'loading');
+      setStatus('Шаг 3 из 3: скачиваю модель заново — не закрывайте вкладку…', 'loading');
       await load();
-      var actualModel = loadedModel || modelToRepair;
-      setStatus(actualModel === modelToRepair
-        ? 'ИИ восстановлен: модель удалена из браузерного кэша и скачана заново. Сохранения игры не затронуты.'
-        : 'Исходная модель не подошла этому компьютеру. ИИ восстановлен на более лёгкой модели: ' + MODEL_INFO[actualModel].title + '.', 'ready');
+      setStatus('ИИ восстановлен: ' + MODEL_INFO[loadedModel].title + '. Сохранения игры не затронуты.', 'ready');
       if (typeof global.toast === 'function') global.toast('ИИ восстановлен. Модель загружена заново.');
       return true;
     }).catch(function (err) {
-      var friendly = friendlyError(err);
-      setStatus('Восстановление ИИ не завершено.\n' + friendly.message, 'error');
-      if (typeof global.toast === 'function') global.toast('Не удалось восстановить ИИ. ' + friendly.message);
+      setStatus('Восстановление ИИ не завершено.\n' + errorMessage(err), 'error');
+      if (typeof global.toast === 'function') global.toast('Не удалось восстановить ИИ. ' + errorMessage(err));
       return false;
     }).finally(function () {
       repairPromise = null;
@@ -449,14 +381,25 @@
     return repairPromise;
   }
 
+  function describeError(err) {
+    return err && err.vestaraFriendly ? err.message : errorMessage(err);
+  }
+
+  // Строит список моделей в настройках из MODEL_INFO, чтобы новые модели появлялись сами.
   function initSettings() {
     var select = $('localAiModel');
     if (select) {
-      select.value = selectedModel;
-      select.addEventListener('change', function () {
-        try { setModel(select.value); }
-        catch (err) { setStatus(err.message, 'error'); }
+      select.innerHTML = '';
+      Object.keys(MODEL_INFO).forEach(function (id) {
+        var opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = MODEL_INFO[id].title + ' (' + MODEL_INFO[id].memory + ')';
+        select.appendChild(opt);
       });
+      select.value = selectedModel;
+      select.onchange = function () {
+        try { setModel(select.value); } catch (err) { setStatus(err.message, 'error'); }
+      };
     }
     var status = $('localAiStatus');
     if (status) status.textContent = isLoaded() ? 'Локальный ИИ уже загружен и готов к работе.' : statusText;
@@ -465,12 +408,12 @@
   global.PAXLocalAI = {
     getModel: getModel,
     setModel: setModel,
-    load: function () { return enqueueEngineOperation(function () { return load(); }); },
-    retry: function () { return enqueueEngineOperation(function () { return load(); }); },
+    load: function () { return enqueue(function () { return load(); }); },
+    retry: retry,
     generate: generate,
     loadFromSettings: loadFromSettings,
     repairFromSettings: repairFromSettings,
-    describeError: diagnoseError,
+    describeError: describeError,
     initSettings: initSettings,
     isLoaded: isLoaded,
     getStatus: function () { return statusText; },
