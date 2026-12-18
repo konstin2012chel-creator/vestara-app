@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VESTARA diag</title>
+<style>body{font-family:sans-serif;padding:12px;background:#111;color:#eee;font-size:15px}pre{white-space:pre-wrap;background:#1c1c1c;padding:10px;border-radius:8px}</style>
+</head><body>
+<h3>Диагностика предпросмотра</h3>
+<pre id="out">загрузка скриптов…</pre>
+<script src="three.min.js" onerror="log('ОШИБКА: three.min.js не загрузился')"></script>
+<script>
+var lines=[];
+function log(t){lines.push(t);document.getElementById('out').textContent=lines.join('\n');}
+window.addEventListener('error',function(e){log('JS-ошибка при загрузке: '+(e.message||e.error)+' ('+(e.filename||'').split('/').pop()+':'+(e.lineno||'?')+')');});
+</script>
+<script src="VSKINS-winter-decorations.js" onerror="log('ОШИБКА: VSKINS-winter-decorations.js не загрузился')"></script>
+<script src="VSKINS-models-v3.js" onerror="log('ОШИБКА: VSKINS-models-v3.js не загрузился')"></script>
+<script>
+(function(){
+  log('--- состояние после загрузки ---');
+  log('window.THREE: '+(typeof window.THREE));
+  if(window.THREE) log('THREE.REVISION: '+window.THREE.REVISION);
+  log('window.VSKINS: '+(typeof window.VSKINS));
+  if(window.VSKINS){
+    try{ log('VSKINS.list(): '+window.VSKINS.list().length+' предметов'); }catch(e){ log('VSKINS.list() ошибка: '+e.message); }
+    log('hasModel(snowman): '+(window.VSKINS.hasModel?window.VSKINS.hasModel('snowman'):'нет метода'));
+  }
+  if(window.THREE && window.VSKINS){
+    try{
+      var m=window.VSKINS.get('christmas_tree',{main:0xc0392b});
+      log('get(christmas_tree): OK, тип '+(m&&m.type)+', вершин '+(m&&m.geometry&&m.geometry.attributes.position.count));
+    }catch(e){ log('get(christmas_tree) ОШИБКА: '+e.message); }
+    try{
+      var cvs=document.createElement('canvas');
+      var r=new window.THREE.WebGLRenderer({canvas:cvs,antialias:true,alpha:true});
+      log('WebGL: OK');
+      r.dispose && r.dispose();
+    }catch(e){ log('WebGL ОШИБКА: '+e.message); }
+  }
+  log('--- конец ---');
+})();
+</script>
+</body></html>
