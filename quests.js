@@ -193,7 +193,7 @@
 
   function api(base, path, body) {
     return fetch(base + path, {
-      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8', 'ngrok-skip-browser-warning': '1' },
       body: JSON.stringify(body), cache: 'no-store'
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (d) {
@@ -260,8 +260,8 @@
     return api(base, '/api/inventory', { token: token });
   }
 
-  function shopCatalog(base) { return fetch(base + '/api/shop', { cache: 'no-store' }).then(function (r) { return r.json(); }); }
-  function leaderboard(base) { return fetch(base + '/api/leaderboard', { cache: 'no-store' }).then(function (r) { return r.json(); }); }
+  function shopCatalog(base) { return fetch(base + '/api/shop', { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } }).then(function (r) { return r.json(); }); }
+  function leaderboard(base) { return fetch(base + '/api/leaderboard', { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } }).then(function (r) { return r.json(); }); }
 
   global.VESTARA_QUESTS = {
     POOL: POOL, BY_ID: BY_ID, WEIGHTS: WEIGHTS, COOLDOWN_DAYS: COOLDOWN_DAYS, REWARD: REWARD,
