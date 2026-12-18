@@ -59,7 +59,33 @@
 
   function hasWebGpu() { return !!(global.navigator && global.navigator.gpu); }
 
-  var selectedModel = hasWebGpu() ? 'Qwen3-4B-q4f16_1-MLC' : CPU_MODEL;
+  function isMobile() {
+    var nav = global.navigator || {};
+    if (nav.userAgentData && typeof nav.userAgentData.mobile === 'boolean') return nav.userAgentData.mobile;
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent || '');
+  }
+
+  // Примерная видеопамять моделей WebLLM (по официальной таблице), МБ
+  var VRAM_MB = {
+    'Qwen3-8B-q4f16_1-MLC': 5600, 'Qwen3-4B-q4f16_1-MLC': 3400, 'Qwen2.5-3B-Instruct-q4f16_1-MLC': 2400,
+    'Qwen3-1.7B-q4f16_1-MLC': 2000, 'Qwen3-0.6B-q4f16_1-MLC': 1400, 'SmolLM2-360M-Instruct-q4f16_1-MLC': 376
+  };
+
+  // Журнал загрузок: если вкладка упала во время загрузки, при следующем открытии это видно
+  var LOADING_KEY = 'vestara_local_ai_loading';
+  var CRASHED_KEY = 'vestara_local_ai_crashed';
+  function setLoadingFlag(id) { try { localStorage.setItem(LOADING_KEY, id); } catch (e) { /* необязательно */ } }
+  function clearLoadingFlag() { try { localStorage.removeItem(LOADING_KEY); } catch (e) { /* необязательно */ } }
+  function crashedList() {
+    try { return JSON.parse(localStorage.getItem(CRASHED_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function markCrashed(id) {
+    var list = crashedList();
+    if (list.indexOf(id) < 0) list.push(id);
+    try { localStorage.setItem(CRASHED_KEY, JSON.stringify(list)); } catch (e) { /* необязательно */ }
+  }
+
+  var selectedModel = (hasWebGpu() && !isMobile()) ? 'Qwen3-4B-q4f16_1-MLC' : CPU_MODEL;
   var engine = null;          // { id, chat(messages) -> Promise<string>, unload(), clearCache() }
   var loadedModel = '';
   var enginePromise = null;
@@ -73,6 +99,21 @@
     var saved = localStorage.getItem(STORAGE_KEY);
     if (saved && MODEL_INFO[saved]) selectedModel = saved;
   } catch (e) { /* режим приватного просмотра или хранилище отключено */ }
+
+  var crashNotice = '';
+  try {
+    var interrupted = localStorage.getItem('vestara_local_ai_loading');
+    if (interrupted) {
+      localStorage.removeItem('vestara_local_ai_loading');
+      markCrashed(interrupted);
+      crashNotice = 'Прошлая загрузка «' + (MODEL_INFO[interrupted] ? MODEL_INFO[interrupted].title : interrupted) +
+        '» не завершилась: вкладка закрылась, скорее всего из-за памяти. Выбрана более лёгкая модель.';
+      selectedModel = CPU_ORDER.indexOf(interrupted) >= 0 && interrupted !== 'SmolLM2-360M-Instruct-CPU'
+        ? 'SmolLM2-360M-Instruct-CPU' : CPU_MODEL;
+      localStorage.setItem('vestara_local_ai_model', selectedModel);
+    }
+  } catch (e) { /* хранилище недоступно */ }
+  if (crashNotice) statusText = crashNotice;
 
   function $(id) { return document.getElementById(id); }
   function noop() {}
@@ -120,6 +161,7 @@
   }
 
   function getModel() { return selectedModel; }
+  function getCrashNotice() { return crashNotice; }
   function isLoaded() { return !!engine && loadedModel === selectedModel; }
 
   function setModel(modelId) {
@@ -266,12 +308,20 @@
 
       for (var i = 0; i < candidates.length; i++) {
         var id = candidates[i];
+        if (caps && assess(id).level === 'not') {
+          lastError = friendly(assess(id).text);
+          continue;
+        }
         try {
           await unloadCurrent();
+          setLoadingFlag(id);
           setStatus('Подготовка: ' + MODEL_INFO[id].title + '…', 'loading');
           var next = await openModel(id, function (text) { setStatus(text, 'loading'); });
           engine = next;
           loadedModel = id;
+          markInstalled(id, true);
+          clearLoadingFlag();
+          refreshModelList();
           if (id !== wanted) {
             setStatus('Выбранная модель недоступна на этом устройстве. Работает: ' + MODEL_INFO[id].title + '.', 'ready');
           } else {
@@ -279,6 +329,7 @@
           }
           return engine;
         } catch (err) {
+          clearLoadingFlag();
           lastError = err;
           setStatus('Не получилось с моделью «' + MODEL_INFO[id].title + '», пробую следующую…', 'loading');
         }
@@ -385,24 +436,264 @@
     return err && err.vestaraFriendly ? err.message : errorMessage(err);
   }
 
-  // Строит список моделей в настройках из MODEL_INFO, чтобы новые модели появлялись сами.
+  /* ---------- оценка устройства и рекомендации ---------- */
+  // Сколько видеобуфера нужно модели (по данным браузера). Оценка, а не гарантия.
+  var MIN_BUFFER_MB = {
+    'Qwen3-8B-q4f16_1-MLC': 4096, 'Qwen3-4B-q4f16_1-MLC': 2048, 'Qwen2.5-3B-Instruct-q4f16_1-MLC': 2048,
+    'Qwen3-1.7B-q4f16_1-MLC': 1024, 'Qwen3-0.6B-q4f16_1-MLC': 512, 'SmolLM2-360M-Instruct-q4f16_1-MLC': 512
+  };
+  var LEVEL = {
+    recommended: { text: 'Рекомендуется', color: '#2e7d32' },
+    maybe: { text: 'Можно попробовать', color: '#b26a00' },
+    not: { text: 'Крайне не рекомендуется', color: '#c62828' },
+    pending: { text: 'Проверяем…', color: '#6b7280' }
+  };
+  var caps = null;
+  var capsPromise = null;
+  var INSTALLED_KEY = 'vestara_local_ai_installed';
+
+  function detectCaps() {
+    if (capsPromise) return capsPromise;
+    capsPromise = (async function () {
+      var nav = global.navigator || {};
+      var out = {
+        webgpu: hasWebGpu(), adapter: false, maxBufferMB: null,
+        deviceMemoryGB: nav.deviceMemory || null
+      };
+      if (out.webgpu) {
+        try {
+          var adapter = await nav.gpu.requestAdapter();
+          if (adapter) {
+            out.adapter = true;
+            var limit = adapter.limits && adapter.limits.maxBufferSize;
+            if (limit) out.maxBufferMB = Math.round(limit / 1048576);
+          }
+        } catch (e) { /* WebGPU есть, но адаптер недоступен */ }
+      }
+      caps = out;
+      return out;
+    })();
+    return capsPromise;
+  }
+
+  // Возвращает { level, text } для модели на этом устройстве.
+  function assess(modelId) {
+    var info = MODEL_INFO[modelId];
+    if (!info) return { level: 'not', text: 'Неизвестная модель' };
+    if (!caps) return { level: 'pending', text: LEVEL.pending.text };
+    var mem = caps.deviceMemoryGB;
+
+    if (crashedList().indexOf(modelId) >= 0) {
+      return { level: 'not', text: 'Вкладка закрывалась при загрузке этой модели. Выберите более лёгкую.' };
+    }
+    if (info.backend === 'webllm') {
+      if (isMobile() && (VRAM_MB[modelId] || 0) > 1000) {
+        return { level: 'not', text: 'На телефоне такая модель не помещается в память вкладки и приводит к падению.' };
+      }
+      if (!caps.webgpu || !caps.adapter) {
+        return { level: 'not', text: 'Нет WebGPU или видеокарты — модель не запустится. Выберите модель для процессора.' };
+      }
+      var needMB = MIN_BUFFER_MB[modelId] || 1024;
+      if (caps.maxBufferMB && caps.maxBufferMB < needMB) {
+        return { level: 'not', text: 'Браузер ограничивает видеобуфер (' + caps.maxBufferMB + ' МБ), модели нужно ' + needMB + ' МБ.' };
+      }
+      if (info.tier === 'pc' && mem && mem < 8) return { level: 'maybe', text: 'Памяти мало (' + mem + ' ГБ), возможны тормоза.' };
+      if (info.tier === 'mid' && mem && mem < 4) return { level: 'maybe', text: 'Памяти мало (' + mem + ' ГБ), возможны тормоза.' };
+      if (modelId.indexOf('SmolLM2') === 0) return { level: 'maybe', text: 'Работает, но заметно слабее в русском.' };
+      return { level: 'recommended', text: 'Подходит для этого устройства.' };
+    }
+
+    // Модели для процессора
+    if (mem && mem <= 1) return { level: 'not', text: 'Слишком мало памяти (' + mem + ' ГБ), модель может не запуститься.' };
+    if (mem && mem <= 2) return { level: 'maybe', text: 'Памяти мало (' + mem + ' ГБ), возможны сбои.' };
+    if (modelId === 'SmolLM2-360M-Instruct-CPU') return { level: 'maybe', text: 'Работает, но заметно слабее в русском.' };
+    return { level: 'recommended', text: 'Работает на телефонах без видеокарты.' };
+  }
+
+  function bestModelFor() {
+    var order = GPU_ORDER.concat(CPU_ORDER);
+    var ids = order.filter(function (id) { return MODEL_INFO[id] && MODEL_INFO[id].backend; });
+    var recommended = ids.filter(function (id) { return assess(id).level === 'recommended'; });
+    if (recommended.length) return recommended[0];
+    var maybe = ids.filter(function (id) { return assess(id).level === 'maybe'; });
+    return maybe.length ? maybe[0] : CPU_MODEL;
+  }
+
+  /* ---------- установленные модели ---------- */
+  function installedSet() {
+    try { return JSON.parse(localStorage.getItem(INSTALLED_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function markInstalled(modelId, on) {
+    var list = installedSet();
+    var at = list.indexOf(modelId);
+    if (on && at < 0) list.push(modelId);
+    if (!on && at >= 0) list.splice(at, 1);
+    try { localStorage.setItem(INSTALLED_KEY, JSON.stringify(list)); } catch (e) { /* необязательно */ }
+  }
+  function isInstalled(modelId) { return installedSet().indexOf(modelId) >= 0; }
+
+  // Удаляет файлы модели из хранилища браузера (не трогая другие модели и данные игры).
+  async function deleteModelFiles(modelId) {
+    var info = MODEL_INFO[modelId];
+    if (info.backend === 'webllm') {
+      var lib = await importLib(WEBLLM_URL, 'движок WebLLM');
+      if (typeof lib.deleteModelAllInfoInCache !== 'function') {
+        throw friendly('Этот движок не умеет удалять отдельную модель. Очистите данные сайта в настройках браузера.');
+      }
+      await lib.deleteModelAllInfoInCache(modelId, lib.prebuiltAppConfig);
+      return;
+    }
+    if (!global.caches) return;
+    var names = await global.caches.keys();
+    for (var n = 0; n < names.length; n++) {
+      var cache = await global.caches.open(names[n]);
+      var requests = await cache.keys();
+      await Promise.all(requests.filter(function (r) { return r.url.indexOf(info.repo) !== -1; })
+        .map(function (r) { return cache.delete(r); }));
+    }
+  }
+
+  function removeModel(modelId) {
+    var title = MODEL_INFO[modelId].title;
+    var confirmed = typeof global.confirm !== 'function' || global.confirm(
+      'Удалить модель «' + title + '» с этого устройства? Её можно будет скачать снова. Сохранения игры не затронуты.'
+    );
+    if (!confirmed) return Promise.resolve(false);
+    return enqueue(async function () {
+      setStatus('Удаляю «' + title + '»…', 'loading');
+      if (loadedModel === modelId) await unloadCurrent();
+      enginePromise = null;
+      await deleteModelFiles(modelId);
+      markInstalled(modelId, false);
+      setStatus('Модель «' + title + '» удалена с устройства.', 'idle');
+      refreshModelList();
+      return true;
+    }).catch(function (err) {
+      setStatus('Не удалось удалить модель: ' + errorMessage(err), 'error');
+      return false;
+    });
+  }
+
+  function updateModel(modelId) {
+    var title = MODEL_INFO[modelId].title;
+    var confirmed = typeof global.confirm !== 'function' || global.confirm(
+      'Скачать «' + title + '» заново? Старые файлы этой модели будут удалены, сохранения игры останутся.'
+    );
+    if (!confirmed) return Promise.resolve(false);
+    selectedModel = modelId;
+    try { localStorage.setItem(STORAGE_KEY, modelId); } catch (e) { /* необязательно */ }
+    return enqueue(async function () {
+      setStatus('Обновляю «' + title + '»: удаляю старые файлы…', 'loading');
+      if (loadedModel === modelId) await unloadCurrent();
+      enginePromise = null;
+      await deleteModelFiles(modelId).catch(noop);
+      markInstalled(modelId, false);
+      setStatus('Скачиваю «' + title + '» заново — не закрывайте вкладку…', 'loading');
+      await load();
+      refreshModelList();
+      return true;
+    }).catch(function (err) {
+      setStatus('Не удалось обновить модель: ' + errorMessage(err), 'error');
+      return false;
+    });
+  }
+
+  function chooseModel(modelId) {
+    try { setModel(modelId); } catch (err) { setStatus(err.message, 'error'); }
+    refreshModelList();
+  }
+
+  /* ---------- список моделей в настройках ---------- */
+  var listBox = null;
+
+  function badge(level) {
+    var span = document.createElement('span');
+    span.textContent = LEVEL[level].text;
+    span.style.cssText = 'display:inline-block;padding:2px 8px;border-radius:10px;color:#fff;font-size:12px;background:' + LEVEL[level].color;
+    return span;
+  }
+
+  function button(label, onClick, danger) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.style.cssText = 'margin:4px 6px 0 0;padding:4px 10px;border-radius:8px;border:1px solid ' + (danger ? '#c62828' : '#888') + ';background:transparent;cursor:pointer;';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function renderRow(modelId) {
+    var info = MODEL_INFO[modelId];
+    var verdict = assess(modelId);
+    var row = document.createElement('div');
+    row.style.cssText = 'padding:10px;margin:6px 0;border:1px solid rgba(128,128,128,.35);border-radius:10px;';
+
+    var head = document.createElement('div');
+    var name = document.createElement('strong');
+    name.textContent = info.title;
+    head.appendChild(name);
+    head.appendChild(document.createTextNode(' '));
+    head.appendChild(badge(verdict.level));
+    if (modelId === selectedModel) {
+      var chosen = document.createElement('span');
+      chosen.textContent = ' · выбрана';
+      head.appendChild(chosen);
+    }
+    row.appendChild(head);
+
+    var meta = document.createElement('div');
+    meta.style.cssText = 'font-size:13px;opacity:.85;margin-top:4px;';
+    meta.textContent = info.memory + ' · ' + (isInstalled(modelId) ? 'скачана' : 'не скачана') + ' · ' + verdict.text;
+    row.appendChild(meta);
+
+    var actions = document.createElement('div');
+    actions.appendChild(button('Выбрать', function () { chooseModel(modelId); }));
+    actions.appendChild(button('Обновить', function () { updateModel(modelId); }));
+    actions.appendChild(button('Удалить', function () { removeModel(modelId); }, true));
+    row.appendChild(actions);
+    return row;
+  }
+
+  function refreshModelList() {
+    if (!listBox) return;
+    listBox.innerHTML = '';
+    var ids = GPU_ORDER.concat(CPU_ORDER).filter(function (id) { return MODEL_INFO[id]; });
+    if (!caps) {
+      var note = document.createElement('div');
+      note.textContent = 'Проверяем устройство…';
+      listBox.appendChild(note);
+    }
+    ids.forEach(function (id) { listBox.appendChild(renderRow(id)); });
+    var help = document.createElement('div');
+    help.style.cssText = 'font-size:12px;opacity:.7;margin-top:6px;';
+    help.textContent = 'Оценка по данным браузера приблизительная: если модель медленная или не запускается, выберите более лёгкую.';
+    listBox.appendChild(help);
+  }
+
+  /* ---------- публичный вход ---------- */
   function initSettings() {
     var select = $('localAiModel');
     if (select) {
-      select.innerHTML = '';
-      Object.keys(MODEL_INFO).forEach(function (id) {
-        var opt = document.createElement('option');
-        opt.value = id;
-        opt.textContent = MODEL_INFO[id].title + ' (' + MODEL_INFO[id].memory + ')';
-        select.appendChild(opt);
-      });
-      select.value = selectedModel;
-      select.onchange = function () {
-        try { setModel(select.value); } catch (err) { setStatus(err.message, 'error'); }
-      };
+      if (select.style) select.style.display = 'none';
+      select.onchange = function () { chooseModel(select.value); };
+      if (!listBox) {
+        listBox = document.createElement('div');
+        listBox.id = 'localAiModelList';
+        if (select.parentNode) select.parentNode.insertBefore(listBox, select.nextSibling);
+      }
     }
     var status = $('localAiStatus');
     if (status) status.textContent = isLoaded() ? 'Локальный ИИ уже загружен и готов к работе.' : statusText;
+
+    refreshModelList();
+    detectCaps().then(function () {
+      // Если пользователь ещё не выбирал модель, берём лучшую подходящую для его устройства.
+      var userChose = false;
+      try { userChose = !!localStorage.getItem(STORAGE_KEY); } catch (e) { /* хранилище недоступно */ }
+      if (!userChose) selectedModel = bestModelFor();
+      if (select) select.value = selectedModel;
+      refreshModelList();
+    });
   }
 
   global.PAXLocalAI = {
@@ -417,6 +708,11 @@
     initSettings: initSettings,
     isLoaded: isLoaded,
     getStatus: function () { return statusText; },
+    getRecommendation: assess,
+    getCrashNotice: getCrashNotice,
+    isInstalled: isInstalled,
+    updateModel: updateModel,
+    removeModel: removeModel,
     models: MODEL_INFO
   };
 })(window);
