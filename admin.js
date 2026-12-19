@@ -45,7 +45,7 @@
 
   /* ---------- запросы к боту ---------- */
   function call(method, path, body, noAuth) {
-    var o = { method: method, cache: 'no-store', headers: {} };
+    var o = { method: method, cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } };
     if (body !== undefined) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
     if (S.tok && !noAuth) o.headers['Authorization'] = 'Bearer ' + S.tok;
     return fetch(base() + path, o).then(function (r) {
