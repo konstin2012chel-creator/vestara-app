@@ -10,7 +10,7 @@ if(!T){window.V3D=null;return;}
 
 var PI=Math.PI,HALF=PI/2,MD={},VMAT=null;
 
-function vmat(){return VMAT||(VMAT=new T.MeshLambertMaterial({vertexColors:true}));}
+function vmat(){return VMAT||(VMAT=new T.MeshStandardMaterial({vertexColors:true,roughness:.58,metalness:.12}));}
 
 /* скруглённый кузов: footprint w×h по осям X/Y, высота d по оси Z, радиус углов r */
 function body(w,h,r,d){
@@ -65,18 +65,19 @@ function model(key,fn){
 }
 function mesh(geo){
   var g=new T.Group();
-  g.add(new T.Mesh(geo,vmat()));
+  var m=new T.Mesh(geo,vmat());m.castShadow=true;m.receiveShadow=false;
+  g.add(m);
   return g;
 }
 
 /* ---------- колёса и винты: отдельные меши, чтобы крутились ---------- */
 var WG={},WM={};
-function wmat(c){return WM[c]||(WM[c]=new T.MeshLambertMaterial({color:c}));}
+function wmat(c){return WM[c]||(WM[c]=new T.MeshStandardMaterial({color:c,roughness:.9,metalness:.04}));}
 function wheels(g,list,r,th,c){
   var k='w'+r+'_'+th,geo=WG[k]||(WG[k]=cyl(r,th)),out=[];
   list.forEach(function(p){
     var m=new T.Mesh(geo,wmat(c||0x1b1b1b));
-    m.position.set(p[0],p[1],p[2]);
+    m.position.set(p[0],p[1],p[2]);m.castShadow=true;
     g.add(m);out.push(m);
   });
   return out;
@@ -183,7 +184,7 @@ function plane(e,kind,c){
     /* двухлопастный винт в носу: вращается в анимации */
     var pk='blade',bg=WG[pk]||(WG[pk]=body(.12,2.4,.05,.06));
     var bl=new T.Mesh(bg,wmat(0x222222));
-    bl.position.set(e===1?3.35:4.85,0,.6);
+    bl.position.set(e===1?3.35:4.85,0,.6);bl.castShadow=true;
     g.add(bl);
     g.userData.pr=bl;
   }

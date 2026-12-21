@@ -5,7 +5,7 @@ var T=window.THREE;if(!T){console.warn('[3D] three.js не загружен');re
 var TL=.62,COS=Math.cos(TL),SIN=Math.sin(TL),D=3000;
 var RT=[],bd_,M=null,cv,rd,sc,cam,raf=0,t0=0,cw=0,ch=0,sig='',ownC={},ownT=-1,cities=[],C={},PL=[],TR=[],WR=[],DR=[],ST=[],FX=[],WP=[],spT=0,rails;
 var UB=new T.BoxGeometry(1,1,1),UC=new T.CylinderGeometry(.5,.5,1,10).rotateX(Math.PI/2),US=new T.SphereGeometry(.5,8,6),MT={};
-function mat(c,e){var k=c+(e?'e':'');return MT[k]||(MT[k]=e?new T.MeshBasicMaterial({color:c}):new T.MeshLambertMaterial({color:c}));}
+function mat(c,e){var k=c+(e?'e':'');return MT[k]||(MT[k]=e?new T.MeshBasicMaterial({color:c}):new T.MeshStandardMaterial({color:c,roughness:.58,metalness:.14}));}
 function bx(g,w,d,h,c,x,y,z,e){var m=new T.Mesh(UB,mat(c,e));m.scale.set(w,d,h);m.position.set(x||0,y||0,(z||0)+h/2);g.add(m);return m;}
 function cy(g,r,h,c,x,y,z){var m=new T.Mesh(UC,mat(c));m.scale.set(r*2,r*2,h);m.position.set(x||0,y||0,(z||0)+h/2);g.add(m);return m;}
 function sp(g,r,c,x,y,z){var m=new T.Mesh(US,mat(c,1));m.scale.setScalar(r*2);m.position.set(x,y,z);g.add(m);return m;}
@@ -14,8 +14,8 @@ function tex(f,w,h){var c=document.createElement('canvas');c.width=w;c.height=h;
 function gmat(e){return GT[e]||(GT[e]=new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:tex(function(x,w,h){var m=e===4,g=x.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
  g.addColorStop(0,m?'rgba(52,56,64,.8)':'rgba(70,64,52,.75)');g.addColorStop(.65,m?'rgba(52,56,64,.5)':'rgba(70,64,52,.45)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,w,h);
  x.strokeStyle=m?'rgba(190,195,205,.35)':'rgba(200,185,150,.3)';x.lineWidth=2;for(var i=1;i<10;i++){x.beginPath();x.moveTo(i*w/10,0);x.lineTo(i*w/10,h);x.moveTo(0,i*h/10);x.lineTo(w,i*h/10);x.stroke();}},256,256)}));}
-function wmat(e,c,hc){var k=e+'|'+c+'|'+hc;return WM[k]||(WM[k]=new T.MeshLambertMaterial({map:tex(function(x,w,h){x.fillStyle='#'+('000000'+c.toString(16)).slice(-6);x.fillRect(0,0,w,h);var cl=e===4?4:3,rw=hc*2+2,i,j;
- for(i=0;i<cl;i++)for(j=0;j<rw;j++){x.fillStyle=Math.random()<.18?'#ffe9a0':e===4?'#243447':'#3b3a36';x.fillRect(i*w/cl+w/cl*.2,j*h/rw+h/rw*.2,w/cl*.55,h/rw*.5);}},64,128)}));}
+function wmat(e,c,hc){var k=e+'|'+c+'|'+hc;return WM[k]||(WM[k]=new T.MeshStandardMaterial({map:tex(function(x,w,h){x.fillStyle='#'+('000000'+c.toString(16)).slice(-6);x.fillRect(0,0,w,h);var cl=e===4?4:3,rw=hc*2+2,i,j;
+ for(i=0;i<cl;i++)for(j=0;j<rw;j++){x.fillStyle=Math.random()<.18?'#ffe9a0':e===4?'#243447':'#3b3a36';x.fillRect(i*w/cl+w/cl*.2,j*h/rw+h/rw*.2,w/cl*.55,h/rw*.5);}},64,128),roughness:.72,metalness:.06}));}
 function hs(s){var h=7;s=String(s);for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h;}
 function rg(s){return function(){s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 function era(){var y=parseInt(String(window.G&&G.date||'').slice(0,4),10);if(!y)y=({'1914':1914,'1936':1936,'1945':1945})[window.G&&G.scenario]||2024;return y<1925?1:y<1940?2:y<1990?3:4;}
@@ -35,7 +35,7 @@ function ownCol(c){if(ownT!==G.turn){ownC={};ownT=G.turn;}if(ownC[c.n]!==undefin
 /* ---------- процедурный генератор городов: один слитый меш на город, окна через UV-атлас ---------- */
 var FL=.5,TX,CM,TP=Math.PI*2;
 function atlas(){if(!TX){TX=tex(function(x,w,h){x.fillStyle='#e9e6df';x.fillRect(0,0,w,h);x.fillStyle='#6f7f92';x.fillRect(16,14,32,34);x.fillStyle='#a9b8c8';x.fillRect(16,14,32,10);x.fillStyle='#d2cec4';x.fillRect(0,56,w,8);},64,64);TX.wrapS=TX.wrapT=T.RepeatWrapping;}return TX;}
-function cmat(){return CM||(CM=new T.MeshLambertMaterial({map:atlas(),vertexColors:true,side:T.DoubleSide}));}
+function cmat(){return CM||(CM=new T.MeshStandardMaterial({map:atlas(),vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:.08}));}
 function GB(r){this.p=[];this.c=[];this.u=[];this.r=r;}
 GB.prototype={
  k:function(h,j){var c=new T.Color(h),f=1+(this.r()-.5)*(j===undefined?.16:j);return[c.r*f,c.g*f,c.b*f];},
@@ -53,7 +53,7 @@ GB.prototype={
  poly:function(pts,z,k){var cx=0,cy=0,n=pts.length,i;pts.forEach(function(p){cx+=p[0]/n;cy+=p[1]/n;});for(i=0;i<n;i++)this.t([cx,cy,z],[pts[i][0],pts[i][1],z],[pts[(i+1)%n][0],pts[(i+1)%n][1],z],k);},
  rib:function(x1,y1,x2,y2,w,z,k){var dx=x2-x1,dy=y2-y1,l=Math.hypot(dx,dy)||1,nx=-dy/l*w/2,ny=dx/l*w/2;this.q([x1-nx,y1-ny,z],[x2-nx,y2-ny,z],[x2+nx,y2+ny,z],[x1+nx,y1+ny,z],k);},
  disc:function(x,y,rad,z,k,n){var p=[],i;for(i=0;i<(n||12);i++)p.push([x+Math.cos(i/(n||12)*TP)*rad,y+Math.sin(i/(n||12)*TP)*rad]);this.poly(p,z,k);},
- mesh:function(mt){var g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(this.p),3));g.setAttribute('color',new T.BufferAttribute(new Float32Array(this.c),3));g.setAttribute('uv',new T.BufferAttribute(new Float32Array(this.u),2));g.computeVertexNormals();var m=new T.Mesh(g,mt||cmat());m.userData.own=1;return m;}};
+ mesh:function(mt){var g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(this.p),3));g.setAttribute('color',new T.BufferAttribute(new Float32Array(this.c),3));g.setAttribute('uv',new T.BufferAttribute(new Float32Array(this.u),2));g.computeVertexNormals();var m=new T.Mesh(g,mt||cmat());m.userData.own=1;m.castShadow=true;m.receiveShadow=false;return m;}};
 var MEGA={'Москва':1,'Лондон':1,'Париж':1,'Берлин':1,'Нью-Йорк':1,'Токио':1,'Пекин':1,'Шанхай':1,'Стамбул':1,'Санкт-Петербург':1,'Каир':1,'Мехико':1,'Сан-Паулу':1,'Мумбаи':1,'Дели':1,'Чикаго':1,'Вена':1,'Лос-Анджелес':1,'Буэнос-Айрес':1,'Калькутта':1};
 function tier(c){return MEGA[c.n]?3:c.cap?2:(hs(c.n)%3?1:0);}
 var PW={1:[0xd8c8a8,0xc9b48c,0xb8a58a,0xcdb59a,0xa89478,0x9a5b45],2:[0xd2c6ae,0xc2b69e,0xb4aa96,0xcdbfa4,0xa39a88,0x95604c],3:[0xb8b4aa,0xa6a095,0xc2b9a5,0x9aa0a0,0xaaa59a],4:[0xc9ced3,0xaab2ba,0xd5cfc4,0xb8b0a3,0xbcc4cc]},
@@ -62,7 +62,740 @@ function pk(a,r){return a[(r()*a.length)|0];}
 GB.prototype.mans=function(x,y,z,w,d,h,a,k,ins){var s=Math.sin(a),co=Math.cos(a),hw=w/2,hd=d/2,iw=hw-ins,id=hd-ins,i,j;function P(lx,ly,lz){return[x+lx*co-ly*s,y+lx*s+ly*co,z+lz];}
  var o=[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]],n=[[-iw,-id],[iw,-id],[iw,id],[-iw,id]];for(i=0;i<4;i++){j=(i+1)%4;this.q(P(o[i][0],o[i][1],0),P(o[j][0],o[j][1],0),P(n[j][0],n[j][1],h),P(n[i][0],n[i][1],h),k);}
  this.q(P(n[0][0],n[0][1],h),P(n[1][0],n[1][1],h),P(n[2][0],n[2][1],h),P(n[3][0],n[3][1],h),k);};
-var TM;function tmat(){return TM||(TM=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:(function(){var t=tex(function(x,w,h){x.fillStyle='#e6dcc4';x.fillRect(0,0,w,h);x.fillStyle='#4a3626';x.fillRect(0,0,w,5);x.fillRect(0,h-5,w,5);x.fillRect(0,0,5,h);x.fillRect(w-5,0,5,h);x.fillRect(0,h/2-2,w,4);x.fillRect(w/2-2,0,4,h);x.fillStyle='#5a6a7a';x.fillRect(12,10,16,14);x.fillRect(36,10,16,14);x.fillRect(12,36,16,14);x.fillRect(36,36,16,14);},64,64);t.wrapS=t.wrapT=T.RepeatWrapping;return t;})()}));}
+var TM;function tmat(){return TM||(TM=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,map:(function(){var t=tex(function(x,w,h){x.fillStyle='#e6dcc4';x.fillRect(0,0,w,h);x.fillStyle='#4a3626';x.fillRect(0,0,w,5);x.fillRect(0,h-5,w,5);x.fillRect(0,0,5,h);x.fillRect(w-5,0,5,h);x.fillRect(0,h/2-2,w,4);x.fillRect(w/2-2,0,4,h);x.fillStyle='#5a6a7a';x.fillRect(12,10,16,14);x.fillRect(36,10,16,14);x.fillRect(12,36,16,14);x.fillRect(36,36,16,14);},64,64);t.wrapS=t.wrapT=T.RepeatWrapping;return t;})(),roughness:.58,metalness:.07}));}
+/* ================================================================
+   DETAIL MODELS — детализированные 3D-модели VESTARA (стиль современных
+   игр уровня GTA 5): PBR-материалы, естественные цвета, тени.
+   Оси модели: X — длина (вперёд), Y — ширина, Z — высота (z=0 — земля).
+ ================================================================ */
+var _GEO = {};
+function _go(key, make){ return _GEO[key] || (_GEO[key] = make()); }
+var _MAT = {};
+function _sm(c, r, m){
+  var rr = r === undefined ? .55 : r, mm = m === undefined ? .12 : m;
+  var k = c + '|' + rr + '|' + mm;
+  return _MAT[k] || (_MAT[k] = new T.MeshStandardMaterial({color:c, roughness:rr, metalness:mm}));
+}
+function _glass(){ return _MAT.glass || (_MAT.glass = new T.MeshStandardMaterial({color:0x1d2936, roughness:.16, metalness:.42})); }
+function _tyre(){ return _MAT.tyre || (_MAT.tyre = new T.MeshStandardMaterial({color:0x1e1d1b, roughness:.92, metalness:.03})); }
+function _shade(c,f){
+  var col = new T.Color(c); col.multiplyScalar(f);
+  return col.getHex();
+}
+function blk(g,c,x,y,z,w,h,d,rx,ry,rz){
+  var m = new T.Mesh(UB, _sm(c));
+  m.position.set(x||0, y||0, z||0);
+  if (rx) m.rotation.x = rx; if (ry) m.rotation.y = ry; if (rz) m.rotation.z = rz;
+  m.scale.set(w||1, h||1, d||1);
+  m.castShadow = true; m.receiveShadow = false;
+  g.add(m); return m;
+}
+function _cb(g,c,x,y,z,w,h,d,rx,ry,rz){ return blk(g,c,x,y,z,w,h,d,rx,ry,rz); }
+function cylB(g,c,x,y,z,r,len,axis,cast){
+  var m = new T.Mesh(_go('cy'+r+'_'+len, function(){ return new T.CylinderGeometry(r,r,len,14); }), _sm(c));
+  m.position.set(x||0, y||0, z||0);
+  if (axis === 'x') m.rotation.z = Math.PI/2;
+  else if (axis === 'z') m.rotation.x = Math.PI/2;
+  m.castShadow = cast !== false;
+  g.add(m); return m;
+}
+function coneB(g,c,x,y,z,r,h,axis,cast,sx,sy,sz){
+  var m = new T.Mesh(_go('co'+r+'_'+h, function(){ return new T.ConeGeometry(r,h,16); }), _sm(c));
+  m.position.set(x||0, y||0, z||0);
+  if (axis === 'x') m.rotation.z = -Math.PI/2;
+  else if (axis === 'z') m.rotation.x = Math.PI/2;
+  if (sx !== undefined) m.scale.set(sx, sy, sz);
+  m.castShadow = cast !== false;
+  g.add(m); return m;
+}
+function sphB(g,c,x,y,z,r,sx,sy,sz,cast){
+  var m = new T.Mesh(_go('sp'+r, function(){ return new T.SphereGeometry(r,14,11); }), _sm(c));
+  m.position.set(x||0, y||0, z||0);
+  if (sx !== undefined) m.scale.set(sx, sy, sz);
+  m.castShadow = cast !== false;
+  g.add(m); return m;
+}
+function wheelB(g,r,th,x,y,z,hub){
+  var wm = new T.Mesh(_go('wl'+r+'_'+th, function(){ return new T.CylinderGeometry(r,r,th,16); }), _tyre());
+  wm.position.set(x||0, y||0, z||0);
+  wm.castShadow = true;
+  var hm = new T.Mesh(_go('wb'+r, function(){ return new T.CylinderGeometry(r*0.56, r*0.56, th*1.14, 12); }), _sm(hub === undefined ? 0xbfb7a6 : hub, .38, .62));
+  hm.castShadow = false;
+  wm.add(hm);
+  g.add(wm);
+  if (g.userData) { if (!g.userData.wh) g.userData.wh = []; g.userData.wh.push(wm); }
+  return wm;
+}
+
+/* ---------- машины / транспорт ---------- */
+function carBase(g, o) {
+  var len = o.len || 2.3, w = o.wide || 1.02, c = o.color;
+  var cabX = o.cabinX === undefined ? -0.08 : o.cabinX;
+  var cabL = o.cabinLen || 1.34, cabH = o.cabinH || 0.50, cabZ = o.cabinZ || 0.92;
+  var cabW = o.cabW || w * 0.88, cabBase = o.cabinZ_base || 0.70;
+  // низ / днище
+  blk(g, _shade(c, .74), 0, 0, 0.26, len, w, 0.50);
+  // верх корпуса
+  blk(g, c, 0, 0, 0.46, len * 0.94, w * 0.94, 0.18);
+  // капот (перед) и багажник (зад)
+  blk(g, _shade(c, .88), len * 0.33, 0, 0.60, len * 0.30, w * 0.84, 0.22);
+  blk(g, _shade(c, .88), -len * 0.34, 0, 0.58, len * 0.27, w * 0.84, 0.18);
+  // бамперы
+  blk(g, 0x2e2c2a, len * 0.5 + 0.05, 0, 0.20, 0.14, w * 0.98, 0.16);
+  blk(g, 0x2e2c2a, -len * 0.5 - 0.05, 0, 0.20, 0.14, w * 0.98, 0.16);
+  // решётка
+  blk(g, 0x242326, len * 0.5 + 0.035, 0, 0.40, 0.05, w * 0.58, 0.13);
+  // фары и задние фонари
+  blk(g, 0xfff3c2, len * 0.5 + 0.02, w * 0.33, 0.42, 0.06, 0.22, 0.12);
+  blk(g, 0xfff3c2, len * 0.5 + 0.02, -w * 0.33, 0.42, 0.06, 0.22, 0.12);
+  blk(g, 0xd42a2a, -len * 0.5 - 0.02, w * 0.33, 0.42, 0.06, 0.20, 0.12);
+  blk(g, 0xd42a2a, -len * 0.5 - 0.02, -w * 0.33, 0.42, 0.06, 0.20, 0.12);
+  if (o.open) {
+    // открытая кабина: сиденья, приборка, ветровик
+    blk(g, 0x3a2c22, cabX - 0.16, 0, cabZ - 0.28, 0.48, cabW * 0.78, 0.34);
+    blk(g, 0x2c2621, cabX + 0.34, 0, cabZ - 0.34, 0.24, cabW * 0.86, 0.20);
+    blk(g, _glass(), cabX + 0.30, 0, cabZ - 0.02, 0.09, cabW * 0.86, 0.30, 0, 0, -0.14);
+  } else {
+    blk(g, _glass(), cabX, 0, cabZ, cabL * 0.84, cabW, cabH * 0.88);
+    blk(g, c, cabX, 0, cabZ + cabH * 0.70, cabL * 0.86, cabW * 0.9, 0.15);
+  }
+  if (o.seats) blk(g, 0x3a2c22, cabX - 0.16, 0, cabZ - 0.36, 0.34, cabW * 0.7, 0.24);
+  var wr = o.wheelR || 0.31, wt = o.wheelTh || 0.30;
+  wheelB(g, wr, wt, len * 0.33, w * 0.56, wr); wheelB(g, wr, wt, len * 0.33, -w * 0.56, wr);
+  wheelB(g, wr, wt, -len * 0.33, w * 0.56, wr); wheelB(g, wr, wt, -len * 0.33, -w * 0.56, wr);
+}
+function truckBase(g, o) {
+  var len = o.len || 2.5, w = o.wide || 1.08, c = o.color, cabL = o.cabLen || 0.9;
+  // рама
+  blk(g, 0x2f2c28, 0, 0, 0.32, len, w * 0.82, 0.26);
+  // кабина (перед)
+  blk(g, c, (len - cabL) * 0.5, 0, 0.32 + (o.cabH || 0.62) / 2 + 0.13, cabL * 0.92, w * 0.92, o.cabH || 0.62);
+  // лобовое
+  blk(g, _glass(), (len - cabL) * 0.5 + cabL * 0.22, 0, 0.56 + (o.cabH || 0.62) * 0.46, cabL * 0.5, w * 0.8, (o.cabH || 0.62) * 0.52);
+  // фара
+  blk(g, 0xfff3c2, len * 0.5 - 0.02, w * 0.32, 0.46, 0.06, 0.20, 0.13);
+  blk(g, 0xfff3c2, len * 0.5 - 0.02, -w * 0.32, 0.46, 0.06, 0.20, 0.13);
+  // грузовой кузов
+  var cargoL = len - cabL - 0.1;
+  blk(g, o.cargoColor || _shade(c, .78), -(len - cabL) * 0.5 - 0.02, 0, 0.36 + (o.rearH || 0.72) / 2 + 0.05, cargoL, w * 0.96, o.rearH || 0.72);
+  if (o.cargoOpen) blk(g, o.openColor || 0xe4dcc8, -(len - cabL) * 0.5 - 0.02, 0, 0.36 + (o.rearH || 0.72) + 0.02, cargoL * 0.96, w * 0.82, 0.07);
+  // бамперы
+  blk(g, 0x2e2c2a, len * 0.5 + 0.05, 0, 0.22, 0.13, w * 0.95, 0.16);
+  blk(g, 0x2e2c2a, -len * 0.5 - 0.05, 0, 0.22, 0.13, w * 0.95, 0.16);
+  var wr = o.wheelR || 0.32; var wt = o.wheelTh || 0.30;
+  var wheelX = o.wheelXs || [len * 0.33, -len * 0.33];
+  for (var wi = 0; wi < wheelX.length; wi++) {
+    wheelB(g, wr, wt, wheelX[wi], w * 0.5 - wt * 0.30, wr);
+    wheelB(g, wr, wt, wheelX[wi], -(w * 0.5 - wt * 0.30), wr);
+  }
+}
+function horseCart(g, o) {
+  o = o || {};
+  var c = o.color || 0x7a5233;
+  // деревянный экипаж
+  blk(g, 0x6b4a2b, 0, 0, 0.52, 1.9, 1.05, 0.16);
+  blk(g, o.body || 0x9a5b45, 0, 0, 0.62 + (o.tall || 0.72) / 2, 1.5, 0.92, o.tall || 0.72);
+  blk(g, o.top || 0xe8dcc0, 0.05, 0, 0.62 + (o.tall || 0.72) + 0.03, 1.42, 0.84, 0.10);
+  // колесные оси
+  cylB(g, 0x2a2a2a, -0.7, 0, 0.42, 0.07, 1.5, 'y');
+  wheelB(g, 0.44, 0.12, -0.7, 0.62, 0.44, 0x3a2a1a); wheelB(g, 0.44, 0.12, -0.7, -0.62, 0.44, 0x3a2a1a);
+  // проушины и огни
+  blk(g, 0x2e2c2a, 0.9, 0, 0.40, 0.10, 0.16, 0.10);
+  // лошади (2)
+  for (var s = -1; s <= 1; s += 2) {
+    var hx = 1.42, hy = s * 0.30, hc = o.horse || (s < 0 ? 0x5a3a26 : 0x3f2d1f);
+    sphB(g, hc, hx, hy, 1.02, 0.42, 1.5, 1.0, 1.05); // тело
+    cylB(g, hc, hx + 0.42, hy, 1.28, 0.16, 0.78, 'x'); // шея
+    sphB(g, hc, hx + 0.82, hy, 1.52, 0.17, 1.35, 0.75, 0.8); // голова
+    var legX = [hx - 0.3, hx + 0.3], legY = [hy - 0.12, hy + 0.12];
+    for (var qi = 0; qi < 2; qi++) for (var qj = 0; qj < 2; qj++) {
+      cylB(g, hc, legX[qi], legY[qj], 0.42, 0.10, 0.78, 'z');
+    }
+    coneB(g, hc, hx - 0.62, hy, 0.94, 0.14, 0.62, 'x'); // хвост
+    cylB(g, 0x2a2a2a, hx + 0.30, hy, 0.60, 0.05, 0.9, 'x'); // хомутный ремень
+  }
+}
+
+/* --- 16 street-моделей, по эпохам --- */
+var STREET_TYPES = {
+  1: ['touring1914', 'roadster1914', 'horseCarriage', 'horseCarriage', 'delivery1914'],
+  2: ['sedan1936', 'bus1936', 'lorry1936', 'coupe1936'],
+  3: ['jeep1945', 'militaryTruck1945', 'staffCar1945'],
+  4: ['sedan2024', 'suv2024', 'bus2024', 'van2024', 'delivery2024']
+};
+function _streetTypes(era) { return STREET_TYPES[era] || STREET_TYPES[4]; }
+function _street(era, type, color) {
+  var g = new T.Group();
+  g.userData = { era: era, vehicleType: type, wh: [] };
+  var c = color || 0x52654b;
+  switch (type) {
+    case 'horseCarriage':
+      horseCart(g, { color: c }); break;
+    case 'touring1914':
+      carBase(g, { len: 2.45, wide: 1.0, color: c, open: true, cabinX: 0.05, cabinLen: 0.95, cabinH: 0.36, wheelR: 0.32, wheelTh: 0.24 });
+      blk(g, 0x3a3a3c, 0.72, 0, 0.60, 0.32, 0.62, 0.34); // радитор
+      blk(g, 0xe8d9b8, -0.35, 0, 1.02, 0.8, 0.72, 0.08); // крыша-чехол
+      break;
+    case 'roadster1914':
+      carBase(g, { len: 2.0, wide: 0.96, color: c, open: true, cabinX: -0.05, cabinLen: 0.82, cabinH: 0.32, wheelR: 0.30, wheelTh: 0.24 });
+      blk(g, 0xe8d9b8, -0.72, 0, 0.82, 0.42, 0.8, 0.34);
+      break;
+    case 'delivery1914':
+      truckBase(g, { len: 2.7, wide: 1.06, color: c > 0x666666 ? shade(c, .8) : c, cabLen: 0.85, cabH: 0.58, rearH: 0.66, cargoColor: 0x6a5236, wheelR: 0.32, wheelTh: 0.28 });
+      blk(g, 0x3a2a1a, -0.15, 0, 1.06, 0.9, 0.78, 0.06); // брезент
+      break;
+    case 'sedan1936':
+      carBase(g, { len: 2.5, wide: 1.04, color: c, cabinX: -0.05, cabinLen: 1.42, cabinH: 0.48, cabinZ: 0.95, wheelR: 0.33, wheelTh: 0.26 });
+      blk(g, 0xc8c0a8, 0.02, 0, 1.20, 1.05, 0.86, 0.10); // сплюснутая крыша
+      break;
+    case 'coupe1936':
+      carBase(g, { len: 2.15, wide: 0.98, color: c, cabinX: -0.10, cabinLen: 1.05, cabinH: 0.46, cabinZ: 0.92, wheelR: 0.31, wheelTh: 0.25 });
+      blk(g, 0xc8c0a8, -0.10, 0, 1.24, 0.78, 0.78, 0.09); // панель крыши
+      break;
+    case 'bus1936':
+      truckBase(g, { len: 2.9, wide: 1.12, color: c, cabLen: 0.62, cabH: 0.72, rearH: 0.92, rearColor: _shade(c, .92), wheelR: 0.34, wheelTh: 0.26, wheelXs: [1.08, -0.95] });
+      for (var k = 0; k < 5; k++) blk(g, 0x223140, 0.95 - k * 0.62, 0, 0.88, 0.44, 1.02, 0.30);
+      break;
+    case 'lorry1936':
+      truckBase(g, { len: 2.6, wide: 1.06, color: c, cabLen: 0.72, cabH: 0.66, rearH: 0.86, cargoColor: 0x6b5a48, wheelR: 0.33, wheelTh: 0.28, wheelXs: [1.0, -0.85, -1.12] });
+      blk(g, 0x3a2a1a, -0.28, 0, 1.10, 0.62, 0.70, 0.30); // пантограф
+      break;
+    case 'jeep1945':
+      carBase(g, { len: 2.05, wide: 1.02, color: c, open: true, cabinX: -0.05, cabinLen: 1.0, cabinH: 0.40, wheelR: 0.38, wheelTh: 0.30 });
+      blk(g, 0xd8d0b8, -0.30, 0, 0.98, 0.78, 0.86, 0.09); // брезент крыши
+      blk(g, 0x2a2a2a, 1.02, 0, 0.50, 0.09, 0.95, 0.22); // радиатор
+      break;
+    case 'militaryTruck1945':
+      truckBase(g, { len: 2.75, wide: 1.14, color: c, cabLen: 0.78, cabH: 0.70, rearH: 0.86, rearColor: 0x5a5a3c, wheelR: 0.36, wheelTh: 0.32, wheelXs: [1.12, -0.78, -1.08] });
+      blk(g, 0x4a4a38, -0.48, 0, 1.16, 1.10, 0.78, 0.48); // камуфлированная крыша
+      break;
+    case 'staffCar1945':
+      carBase(g, { len: 2.6, wide: 1.06, color: c, cabinX: -0.02, cabinLen: 1.56, cabinH: 0.52, cabinZ: 0.96, wheelR: 0.32, wheelTh: 0.26 });
+      blk(g, 0xc8c0a8, -0.02, 0, 1.36, 1.20, 0.78, 0.09); // панель крыши
+      break;
+    case 'sedan2024':
+      carBase(g, { len: 2.35, wide: 1.02, color: c, cabinX: -0.05, cabinLen: 1.36, cabinH: 0.46, cabinZ: 0.90, wheelR: 0.34, wheelTh: 0.30, cabW: 0.96 });
+      blk(g, 0xc8c0a8, -0.08, 0, 1.34, 1.06, 0.66, 0.07); // рейлинги крыши
+      blk(g, 0x2e2c2a, -1.16, 0, 0.50, 0.07, 0.82, 0.30); // спойлер
+      break;
+    case 'suv2024':
+      carBase(g, { len: 2.35, wide: 1.12, color: c, cabinX: -0.08, cabinLen: 1.46, cabinH: 0.62, cabinZ: 0.88, wheelR: 0.40, wheelTh: 0.36 });
+      blk(g, 0x3c3a36, -0.08, 0, 1.48, 1.04, 0.84, 0.10); // багажник на крыше
+      blk(g, 0x2e2c2a, -1.16, 0, 0.50, 0.07, 1.00, 0.32);
+      break;
+    case 'bus2024':
+      truckBase(g, { len: 2.95, wide: 1.14, color: c, cabLen: 0.55, cabH: 0.80, rearH: 0.98, rearColor: _shade(c, .94), wheelR: 0.36, wheelTh: 0.30, wheelXs: [1.12, -1.0] });
+      for (var k2 = 0; k2 < 6; k2++) blk(g, 0x223140, 0.85 - k2 * 0.56, 0, 0.94, 0.42, 1.02, 0.36);
+      break;
+    case 'van2024':
+      truckBase(g, { len: 2.5, wide: 1.12, color: c, cabLen: 0.62, cabH: 0.74, rearH: 0.92, rearColor: _shade(c, .90), wheelR: 0.34, wheelTh: 0.30, wheelXs: [1.02, -0.98] });
+      blk(g, _glass(), 0.55, 0, 0.98, 0.38, 0.90, 0.58); // лобовое
+      break;
+    case 'delivery2024':
+      truckBase(g, { len: 2.6, wide: 1.10, color: c, cabLen: 0.66, cabH: 0.68, rearH: 0.92, rearColor: 0xe4dcc8, wheelR: 0.36, wheelTh: 0.32, wheelXs: [1.06, -0.92] });
+      blk(g, 0x3a2a1a, 0.1, 0, 1.24, 0.62, 0.78, 0.32);   // груз
+      break;
+    default:
+      carBase(g, { len: 2.2, wide: 1.0, color: c });
+  }
+  return g;
+}
+
+/* --- поезда --- */
+function trainModel(era, color, variant) {
+  var g = new T.Group();
+  g.userData = { era: era, kind: era < 4 ? 'steam-train' : 'modern-electric-train', wh: [] };
+  if (variant === 'streamliner') g.userData.kind = '1930s-diesel-streamliner';
+  var c = color || 0x536b83;
+  if (variant === 'streamliner') {
+    // 1930s дизельный поток
+    for (var k = 0; k < 4; k++) {
+      var carW = 5.6, gap = 6.0, cx = -k * gap;
+      blk(g, _shade(c, .9), cx, 0, 0.86, carW - 0.3, 2.0, 0.95, 0, 0, 0); // тело
+      sphB(g, _shade(c, .98), cx + carW * 0.46, 0, 0.86, 0.92, 0.62, 1.0, 1.0); // нос
+      blk(g, _shade(c, .75), cx, 0, 0.30, carW - 0.6, 1.5, 0.30); // низ
+      for (var w = 0; w < 6; w++) blk(g, 0x223140, cx - 1.6 + w * 0.65, 0, 1.06, 0.42, 1.85, 0.30); // окна
+      blk(g, 0xd8d0b8, cx, 0, 1.30, carW * 0.5, 0.86, 0.07); // крыша
+      blk(g, _shade(c, .80), cx + 1.95, 0, 0.72, 0.95, 1.68, 0.72); // дверь
+      blk(g, 0xd4d0c8, cx - 2.10, 0, 0.92, 0.30, 1.30, 0.22); // задняя панель
+      blk(g, 0x1c1c1c, cx, 0, 1.34, 0.42, 0.30, 0.34); // багажное отделение
+      blk(g, 0x1c1a17, cx + 2.52, 0, 0.62, 0.22, 0.24, 0.10); // стоп-сигнал лево
+      blk(g, 0x1c1a17, cx + 2.52, 0, 0.78, 0.22, 0.24, 0.10); // стоп-сигнал право
+      wheelB(g, 0.30, 0.24, cx + 1.6, 0.85, 0.30, 0x3a3a3a); wheelB(g, 0.30, 0.24, cx + 1.6, -0.85, 0.30, 0x3a3a3a);
+      wheelB(g, 0.30, 0.24, cx - 1.6, 0.85, 0.30, 0x3a3a3a); wheelB(g, 0.30, 0.24, cx - 1.6, -0.85, 0.30, 0x3a3a3a);
+    }
+    sphB(g, 0x3a3a3a, 1.6, 0, 0.30, 0.30, 1.8, 1.0, 1.1); // редуктор
+    return g;
+  }
+  if (era < 4) {
+    /* паровоз */
+    var lc = _shade(c, .62);
+    var loco = new T.Group(); loco.userData = { kind: 'steam-locomotive', era: era };
+    blk(loco, _shade(lc, .82), 0, 0, 0.55, 4.6, 1.85, 1.05);        // корпус локомотива
+    blk(loco, lc, 1.35, 0, 1.05, 2.1, 1.45, 0.95);                    // топливный котёл
+    cylB(loco, 0x1c1a18, 2.55, 0, 1.85, 0.42, 0.85, 'z');             // дымовая труба
+    blk(loco, 0x26221f, -1.85, 0, 1.60, 1.9, 1.75, 1.05);             // кабина
+    blk(loco, 0x3a322c, -1.85, 0, 2.12, 1.95, 1.8, 0.16);             // крыша кабины
+    blk(loco, 0x1e1a17, 0.45, 0, 1.12, 0.28, 1.5, 1.05);              // облицовка котла
+    cylB(loco, 0x2e2a26, 2.65, 0, 1.30, 0.20, 0.42, 'x');             // кожух
+    for (var i = 0; i < 6; i++) {                                     // колёса локомотива
+      wheelB(loco, 0.40, 0.20, -0.1 + i * 0.78, 1.06, 0.40, 0x3a3a3a); wheelB(loco, 0.40, 0.20, -0.1 + i * 0.78, -1.06, 0.40, 0x3a3a3a);
+    }
+    g.add(loco);
+    g.userData.wh = g.userData.wh.concat(loco.userData.wh || []);
+    /* тендер */
+    blk(g, 0x332e29, -4.9, 0, 0.72, 2.3, 1.75, 1.25);                 // тело тендера
+    blk(g, 0x1c1a17, -4.9, 0, 1.60, 2.1, 1.55, 0.18);                 // крыша тендера
+    for (var q2 = 0; q2 < 4; q2++) {
+      wheelB(g, 0.40, 0.20, -4.95 + (q2 < 2 ? 1.0 : -1.0), 0.98, 0.40, 0x2a2622); wheelB(g, 0.40, 0.20, -4.95 + (q2 < 2 ? 1.0 : -1.0), -0.98, 0.40, 0x2a2622);
+    }
+    /* вагоны */
+    var coachKind = era === 3 ? 'historical-freight-wagon' : 'historical-passenger-coach';
+    var wagonColor = era === 3 ? 0x5a4632 : _shade(c, .9);
+    for (var v = 0; v < 4; v++) {
+      var cx2 = -8.35 - v * 5.7;
+      var grp = new T.Group(); grp.userData = { kind: coachKind, era: era };
+      grp.position.set(cx2, 0, 0); g.add(grp);
+      blk(grp, wagonColor, 0, 0, 1.02, 4.9, 1.95, 1.35);
+      if (era === 3) {
+        blk(grp, 0x2c2824, 0, 0, 1.72, 4.7, 1.7, 0.10); // крыша тентов
+        blk(grp, 0x2a2622, 0, 0, 1.02, 3.2, 1.99, 0.55); // боковины
+      } else {
+        blk(grp, 0xc8bfb0, 0, 0, 1.80, 4.9, 1.65, 0.22); // крыша
+        for (var w2 = 0; w2 < 5; w2++) blk(grp, 0x223140, -1.65 + w2 * 0.82, 0, 1.28, 0.52, 1.90, 0.36); // окна
+      }
+      for (var s2 = 0; s2 < 4; s2++) {
+        wheelB(grp, 0.38, 0.22, (s2 < 2 ? 1.45 : -1.45), 0.98, 0.38, 0x2a2622); wheelB(grp, 0.38, 0.22, (s2 < 2 ? 1.45 : -1.45), -0.98, 0.38, 0x2a2622);
+      }
+      g.userData.wh = g.userData.wh.concat(grp.userData.wh || []);
+    }
+    return g;
+  }
+  // 2024: современный электрический состав
+  for (var i2 = 0; i2 < 5; i2++) {
+    var gap2 = 9.4, cx3 = -i2 * gap2;
+    var grp2 = new T.Group(); grp2.userData = { kind: 'modern-electric-railcar', era: 4 };
+    grp2.position.set(cx3, 0, 0); g.add(grp2);
+    blk(grp2, 0xe8e6e2, 0, 0, 1.10, 7.6, 2.15, 1.45); // тело вагона
+    blk(grp2, c, 0, 0, 1.80, 7.7, 1.85, 0.12); // крыша с панорамой
+    blk(grp2, 0x223140, 3.55, 0, 1.38, 0.20, 1.55, 0.50); // лобовое стекло
+    for (var w3 = 0; w3 < 7; w3++) blk(grp2, 0x223140, -2.1 + w3 * 1.0, 0, 1.44, 0.64, 1.78, 0.42); // окна
+    blk(grp2, 0x2e2c2a, 2.4, 0, 0.45, 3.6, 1.85, 0.22); // низ
+    // нижние лючки
+    for (var w4 = 0; w4 < 2; w4++) blk(grp2, 0x4e4c48, -1.6 + w4 * 2.2, 0, 0.44, 1.9, 1.5, 0.16);
+    // колёса
+    for (var q3 = -1; q3 <= 1; q3 += 2) {
+      wheelB(grp2, 0.42, 0.30, 2.15 * q3, 1.05, 0.42, 0x1c1c1c); wheelB(grp2, 0.42, 0.30, 2.15 * q3, -1.05, 0.42, 0x1c1c1c);
+      wheelB(grp2, 0.42, 0.30, -2.15 * q3, 1.05, 0.42, 0x1c1c1c); wheelB(grp2, 0.42, 0.30, -2.15 * q3, -1.05, 0.42, 0x1c1c1c);
+    }
+    if (i2 === 0 || i2 === 2) {
+      // токосъёмное оборудование (на крыше, выше z>3.2)
+      cylB(grp2, 0xd8d4cc, 0.0, 0, 3.45, 0.16, 1.5, 'x');
+      blk(grp2, 0x2e2c2a, 0.0, 0, 3.20, 1.9, 0.34, 0.14);
+    }
+    g.userData.wh = g.userData.wh.concat(grp2.userData.wh || []);
+  }
+  return g;
+}
+
+/* --- самолёты --- */
+function planeModel(era, kind, c) {
+  var g = new T.Group();
+  g.userData = { era: era, kind: 'plane', pr: null };
+  if (era === 1) {
+    // биплан 1914
+    cylB(g, c, 0, 0, 0.75, 0.50, 6.6, 'x');
+    coneB(g, _shade(c, .82), 3.55, 0, 0.75, 0.50, 0.95, 'x');
+    sphB(g, 0x1d2936, 1.35, 0, 1.30, 0.32, 1.1, 0.85, 1.0);
+    // крылышки (верх/низ)
+    blk(g, _shade(c, 1.06), 0.45, 0, 1.55, 1.85, 10.0, 0.22);
+    blk(g, _shade(c, 1.06), 0.45, 0, 0.02, 1.85, 10.0, 0.22);
+    cylB(g, 0x1c1a17, 2.15, 0, 0.62, 0.10, 0.42, 'x'); // выхлоп
+    cylB(g, 0x1c1a17, 2.15, 0.08, 0.70, 0.10, 0.42, 'x'); // выхлоп
+    // стойки
+    for (var s = -1; s <= 1; s += 2) {
+      blk(g, 0x2a2422, 0.45, s * 4.55, 0.90, 0.12, 0.12, 1.30);
+      blk(g, 0x2a2422, 0.45, s * 3.40, 0.90, 0.12, 0.12, 1.30);
+    }
+    blk(g, _shade(c, .78), -3.05, 0, 1.12, 1.3, 0.22, 0.22); // стабилизатор
+    blk(g, _shade(c, .78), -3.15, 0, 0.72 + 0.15, 0.22, 0.14, 0.85); // киль
+    cylB(g, 0x2a2422, 2.9, 0, 0.75, 0.30, 0.95, 'x'); // мотор
+    coneB(g, 0x2a2422, 3.30, 0, 0.75, 0.34, 0.22, 'x'); // капот винта
+    var pr = new T.Mesh(_go('pr', function(){ return new T.BoxGeometry(0.12, 2.4, 0.36); }), _sm(0x2a2422));
+    pr.position.set(3.45, 0, 0.75); g.add(pr); g.userData.pr = pr;
+    return g;
+  }
+  if (era < 4) {
+    var big = kind === 'b';
+    var sp = big ? 15.5 : 10.8;
+    cylB(g, c, 0, 0, 0.70, 0.50, 8.1, 'x');
+    coneB(g, _shade(c, .82), 4.35, 0, 0.70, 0.50, 0.95, 'x');
+    sphB(g, 0x1d2936, 2.15, 0, 1.28, 0.40, 1.5, 0.75, 0.9); // кабина
+    blk(g, _shade(c, 1.05), 0.62, 0, 0.42, 2.6, sp, 0.28); // крылья
+    blk(g, _shade(c, 1.05), -3.35, 0, 0.78, 1.55, 4.6, 0.24); // стабилизатор
+    blk(g, _shade(c, .80), -3.50, 0, 1.15, 1.05, 0.36, 0.40); // киль
+    if (big) {
+      cylB(g, 0x333333, 0.35, 3.9, 0.45, 0.45, 1.6, 'x');
+      cylB(g, 0x333333, 0.35, -3.9, 0.45, 0.45, 1.6, 'x');
+      cylB(g, 0x3a3a3a, 3.35, 0, 0.70, 0.55, 0.95, 'x');
+      var pr2 = new T.Mesh(_go('pr2', function(){ return new T.BoxGeometry(0.12, 2.55, 0.36); }), _sm(0x2a2422));
+      pr2.position.set(3.80, 0, 0.70); g.add(pr2); g.userData.pr = pr2;
+    } else {
+      cylB(g, 0x2a2422, 3.55, 0, 0.70, 0.44, 0.85, 'x');
+      var pr3 = new T.Mesh(_go('pr3', function(){ return new T.BoxGeometry(0.12, 2.55, 0.36); }), _sm(0x2a2422));
+      pr3.position.set(4.00, 0, 0.70); g.add(pr3); g.userData.pr = pr3;
+      cylB(g, 0x1c1a17, 1.35, 0.85, 0.30, 0.16, 0.55, 'x'); // выхлоп лево
+      cylB(g, 0x1c1a17, 1.35, -0.85, 0.30, 0.16, 0.55, 'x'); // выхлоп право
+      cylB(g, 0x333333, 0.3, 0.85, 0.35, 0.13, 0.65, 'z'); // стойка шасси лево
+      cylB(g, 0x333333, 0.3, -0.85, 0.35, 0.13, 0.65, 'z'); // стойка шасси право
+      cylB(g, 0x1c1a17, 0.3, 0.85, 0.10, 0.26, 0.30, 'x'); // колесо лево
+      cylB(g, 0x1c1a17, 0.3, -0.85, 0.10, 0.26, 0.30, 'x'); // колесо право
+    }
+    return g;
+  }
+  // 2024: современный реактивный
+  var cc = c, L = 8.6, r = 0.62;
+  cylB(g, cc, 0, 0, 0.70, r, L, 'x');
+  coneB(g, _shade(cc, 1.06), L * 0.5 + 0.35, 0, 0.70, r * 1.05, 0.95, 'x');
+  sphB(g, 0x1d2936, 2.05, 0, 1.22, 0.42, 1.35, 0.78, 0.88); // кокпит
+  blk(g, _shade(cc, 1.05), -0.55, 0, 0.30, 2.9, 6.9, 0.26); // крылья (две симметрично)
+  for (var s2 = -1; s2 <= 1; s2 += 2) {
+    var wg = blk(g, _shade(cc, 1.02), -0.55, s2 * 3.40, 0.42, 2.7, 3.75, 0.20, 0, 0, s2 * 0.62);
+    blk(g, _shade(cc, .72), -0.55, s2 * 5.10, 0.55, 2.6, 0.55, 0.16, 0, 0, s2 * 0.45); // концы крыльев
+    cylB(g, 0x3a3a3a, -0.40, s2 * 1.95, 0.34, 0.34, 1.7, 'x'); // двигатель
+  }
+  blk(g, _shade(cc, 1.03), -3.6, 0, 1.15, 1.45, 0.30, 1.15); // киль
+  blk(g, _shade(cc, 1.03), -3.8, 0, 1.95, 1.4, 0.20, 0.34); // килевой киль
+  blk(g, _shade(cc, 1.0), -3.75, 0, 0.52, 1.5, 3.4, 0.20); // стабилизатор
+  cylB(g, 0x2a2a2a, -3.95, 0, 0.70, 0.40, 0.75, 'x'); // сопло
+  return g;
+}
+
+/* --- войска --- */
+function unitModel(k, color, era) {
+  var g = new T.Group();
+  g.userData = { kind: k, era: era };
+  var c = color || 0x53789a;
+  var d = era === 4 ? 0x34404a : _shade(c, .72);
+  if (k === 'tank' && era === 1) k = 'armoured-car';
+  g.userData.kind = k;
+  if (k === 'armoured-car') {
+    var hc2 = era === 1 ? 0x3f3a33 : 0x37413a;
+    blk(g, hc2, 0, 0, 0.42, 4.0, 1.95, 0.55);           // корпус бронемашины
+    blk(g, _shade(c, .52), -1.85, 0, 0.85, 0.95, 1.6, 0.35); // капот
+    blk(g, _shade(c, .62), -1.30, 0, 0.95, 0.70, 1.50, 0.40); // кабина
+    blk(g, _glass(), -1.18, 0, 1.02, 0.45, 1.42, 0.38); // лобовое стекло
+    blk(g, 0x2e2c2a, -0.62, 0, 1.16, 0.62, 1.18, 0.10); // панель приборов
+    blk(g, 0xd4d0c8, -0.78, 0, 0.72, 0.36, 1.05, 0.22); // сиденья
+    blk(g, 0xd4d0c8, -0.78, 0.34, 0.72, 0.34, 0.30, 0.22); // сидение право
+    blk(g, 0x2a2a2a, 1.95, 0, 0.32, 0.16, 1.85, 0.28);   // бампер
+    // колёса 4
+    wheelB(g, 0.46, 0.24, 1.25, 0.92, 0.46); wheelB(g, 0.46, 0.24, 1.25, -0.92, 0.46);
+    wheelB(g, 0.46, 0.24, -1.35, 0.92, 0.46); wheelB(g, 0.46, 0.24, -1.35, -0.92, 0.46);
+    // башня-полукупол и ствол
+    blk(g, 0xd4d0c8, -1.85, 0, 1.32, 0.55, 0.55, 0.35); // башня
+    cylB(g, 0x2a2a2a, -0.35, 0, 1.35, 0.13, 2.05, 'x'); // ствол
+    cylB(g, 0x3c3c3c, -0.28, 0, 1.10, 0.18, 0.28, 'x'); // кожух
+    cylB(g, 0x2a2a2a, -1.90, 0, 1.50, 0.045, 1.9, 'z'); // антенна
+    // детали
+    blk(g, _shade(c, .38), 0.1, 0, 0.30, 2.3, 1.70, 0.30);  // днище-плита
+    blk(g, _shade(c, .38), 1.90, 0, 0.62, 0.11, 1.7, 0.22); // решётка передай до переднего бампера
+    for (var s2 = -1; s2 <= 1; s2 += 2) {
+      blk(g, 0x3a3228, 0, s2 * 1.05, 0.40, 1.2, 0.10, 0.24); // ступенька (порог)
+      blk(g, _shade(c, .50), 1.95, s2 * 0.85, 0.85, 0.09, 0.16, 0.22); // фары
+    }
+    cylB(g, 0x2a2a2a, 1.95, 0.92, 0.55, 0.11, 0.30, 'x'); // люк-фонарь
+    cylB(g, 0x333333, -1.35, 0.95, 0.80, 0.09, 0.42, 'x'); // сигнальная трубка
+    // запасное колесо на задней полке
+    var _spare = new T.Mesh(_go('sp2', function(){ return new T.CylinderGeometry(0.38, 0.38, 0.16, 14); }), _tyre());
+    _spare.position.set(-2.06, 0, 1.05); _spare.rotation.z = Math.PI / 2; g.add(_spare);
+    blk(g, 0x1c1c1c, -2.05, 0, 1.05, 0.24, 0.22, 0.40); // корпус запаски
+    cylB(g, 0x2a2a2a, 1.95, -0.55, 0.52, 0.08, 0.30, 'x'); // фонарь
+    cylB(g, 0x2a2a2a, 1.95, 0.55, 0.52, 0.08, 0.30, 'x'); // фонарь
+    blk(g, 0x2e2a24, -2.02, 0, 0.55, 0.16, 0.34, 0.24); // якорка
+    cylB(g, 0x1c1a17, -2.02, 0.34, 0.70, 0.06, 0.22, 'x'); // слив
+    blk(g, 0x23201c, 0.30, 0, 0.26, 0.24, 0.90, 0.10); // падя
+    cylB(g, 0x2a2a2a, -1.42, 0.95, 1.10, 0.05, 0.30, 'z'); // поршень
+  } else if (k === 'inf') {
+    // ноги
+    blk(g, d, -0.16, 0, 0.42, 0.34, 0.18, 0.70);
+    blk(g, d, 0.16, 0, 0.42, 0.34, 0.18, 0.70);
+    blk(g, _shade(c, .66), -0.16, 0, 0.06, 0.34, 0.22, 0.20); // ботинок
+    blk(g, _shade(c, .66), 0.16, 0, 0.06, 0.34, 0.22, 0.20);
+    // туловище
+    blk(g, c, 0, 0, 1.08, 0.50, 0.46, 0.56);
+    blk(g, 0x3a322c, 0, 0, 0.82, 0.52, 0.48, 0.10); // ремень
+    blk(g, 0x2a2a2a, 0, 0, 1.30, 0.30, 0.20, 0.10); // пряжка
+    blk(g, _shade(c, 1.06), 0, 0, 1.02, 0.46, 0.42, 0.30); // куртка
+    // ранец и ремни
+    blk(g, _shade(c, .82), -0.05, -0.30, 1.12, 0.46, 0.14, 0.54); // ранец
+    blk(g, _shade(c, 1.10), -0.08, 0.24, 1.30, 0.34, 0.14, 0.50); // выступающий ремень
+    // голова
+    sphB(g, 0xe8c39e, 0, 0, 1.58, 0.24);
+    if (era === 1 || era === 2) {
+      coneB(g, 0x2a2a2a, 0, 0, 1.83, 0.24, 0.44, 'z'); // шляпа/каска
+      cylB(g, 0x2a2a2a, 0, 0, 1.74, 0.28, 0.07, 'z'); // поля
+    } else {
+      sphB(g, d, 0, 0, 1.86, 0.27, 1.0, 0.65, 1.0); // каска
+      blk(g, d, 0, 0, 1.72, 0.34, 0.30, 0.10); // бронеатрибуты
+    }
+    // руки
+    sphB(g, 0xe8c39e, -0.55, 0, 1.30, 0.15);
+    sphB(g, 0xe8c39e, 0.55, 0, 1.30, 0.15);
+    blk(g, c, -0.42, 0, 1.28, 0.20, 0.30, 0.40); // плечо
+    blk(g, c, 0.42, 0, 1.28, 0.20, 0.30, 0.40); // плечо
+    // оружие
+    blk(g, 0x2a2422, 0.62, 0.06, 1.34, 0.78, 0.13, 0.18, 0, 0, 0.42); // винтовка
+    blk(g, 0x2a2422, -0.18, 0.06, 1.30, 0.42, 0.11, 0.18, 0, 0, 0.52); // прицел/приклад
+    blk(g, 0x2a2422, 0.10, 0.24, 1.34, 0.28, 0.15, 0.40, 0, 0, 0.52); // рука-локоть
+    // коленные накладки
+    blk(g, _shade(c, .9), -0.16, 0, 0.30, 0.26, 0.20, 0.26);
+    blk(g, _shade(c, .9), 0.16, 0, 0.30, 0.26, 0.20, 0.26);
+    // поясной изгиб
+    blk(g, 0x2a2422, -0.32, 0, 0.94, 0.18, 0.20, 0.22);
+    blk(g, _shade(c, 1.06), 0, 0.26, 1.02, 0.40, 0.10, 0.30); // наплечный ремень
+    cylB(g, 0x2e3a2a, 0.62, -0.24, 1.26, 0.14, 0.30, 'x'); // фляга
+    blk(g, 0xd4d0c8, 0.30, 0, 1.82, 0.20, 0.10, 0.16); // повязка на голове
+  } else if (k === 'cav') {
+    var hc = era === 1 ? 0x5a3a26 : era === 2 ? 0x3f2d1f : era === 3 ? 0x3a2a1a : 0x2a2020;
+    // лошадь — тело и шея
+    sphB(g, hc, 0, 0, 1.20, 0.44, 1.55, 0.95, 1.0);
+    cylB(g, hc, 0.55, 0, 1.46, 0.20, 0.78, 'x');
+    sphB(g, hc, 1.02, 0, 1.55, 0.21, 1.45, 0.75, 0.85);
+    cylB(g, hc, 0.66, 0.09, 1.92, 0.14, 0.42, 'z'); // ухо
+    cylB(g, hc, 0.66, -0.09, 1.92, 0.14, 0.42, 'z'); // ухо
+    cylB(g, 0x201408, 0.50, 0, 1.66, 0.11, 0.95, 'x'); // грива
+    coneB(g, 0x201408, -0.95, 0, 1.12, 0.14, 0.84, 'x'); // хвост
+    sphB(g, 0x201408, -1.35, 0, 0.93, 0.14); // кончик хвоста
+    var legs = [[0.38, 0.24], [0.38, -0.24], [-0.38, 0.24], [-0.38, -0.24]];
+    legs.forEach(function(p){
+      cylB(g, hc, p[0], p[1], 0.42, 0.11, 0.72, 'z');
+      sphB(g, 0x241a10, p[0], p[1], 0.03, 0.09);
+    });
+    // повод/удила
+    cylB(g, 0x3a2a1a, 1.12, 0, 1.42, 0.035, 0.75, 'x');
+    sphB(g, 0x241a10, 0.90, 0, 1.62, 0.05);
+    // седло
+    blk(g, 0x2a2422, 0.08, 0, 1.46, 0.62, 0.52, 0.12); // сиденье
+    blk(g, 0x7a5233, 0.08, 0, 1.56, 0.55, 0.40, 0.08); // коврик
+    blk(g, 0x241a10, 0.08, 0, 1.40, 0.13, 0.50, 0.66); // пояснялка
+    // ноги всадника
+    blk(g, d, 0.38, 0.24, 1.02, 0.22, 0.18, 0.72);
+    blk(g, d, 0.38, -0.24, 1.02, 0.22, 0.18, 0.72);
+    cylB(g, 0x2a2422, 0.34, 0.40, 0.52, 0.06, 0.42, 'z'); // стремя
+    cylB(g, 0x2a2422, 0.34, -0.40, 0.52, 0.06, 0.42, 'z');
+    sphB(g, 0x1a1408, 0.34, 0.40, 0.30, 0.07); // стремя-нижняя пряжка
+    sphB(g, 0x1a1408, 0.34, -0.40, 0.30, 0.07);
+    // туловище всадника
+    blk(g, d, -0.05, 0, 1.36, 0.38, 0.38, 0.54);
+    blk(g, 0x2a2422, -0.05, 0, 1.08, 0.40, 0.36, 0.14); // ремень
+    blk(g, 0xd4d0c8, -0.05, 0, 1.24, 0.30, 0.30, 0.10); // нагрудник
+    sphB(g, 0xe8c39e, -0.05, 0, 1.74, 0.20); // голова
+    coneB(g, _shade(c, .86), -0.05, 0, 2.02, 0.22, 0.40, 'z'); // головной убор
+    // руки
+    sphB(g, 0xe8c39e, 0.40, 0.26, 1.46, 0.14);
+    sphB(g, 0xe8c39e, -0.42, 0.26, 1.46, 0.14);
+    blk(g, d, 0.40, 0.26, 1.40, 0.18, 0.26, 0.36); // рука
+    blk(g, d, -0.42, 0.26, 1.40, 0.18, 0.26, 0.36); // рука
+    // оружие
+    blk(g, 0x2a2422, 0.46, 0, 1.46, 0.70, 0.10, 0.16, 0, 0, 0.42); // сабля/штык
+    blk(g, 0x2a2422, 0.74, 0, 1.60, 0.07, 0.07, 0.14); // качалка
+    // экипировка
+    blk(g, _shade(c, .82), -0.05, -0.30, 1.22, 0.40, 0.16, 0.46); // ранец
+    blk(g, 0x5a3a26, -0.35, 0.28, 1.18, 0.22, 0.14, 0.30); // патронташ
+    blk(g, 0xd4d0c8, 0.55, 0.20, 1.10, 0.30, 0.16, 0.10); // сумка на ремне
+    cylB(g, 0x2a2422, 0.30, 0, 0.35, 0.05, 0.34, 'z'); // стремя лейца лево
+    cylB(g, 0x2a2422, 0.30, -0.30, 0.35, 0.05, 0.34, 'z'); // стремя лейца право
+    sphB(g, 0x3a2a1a, -0.92, 0, 1.06, 0.16); // кобура
+    blk(g, 0x5a3a26, 0.88, 0, 1.30, 0.07, 0.07, 0.42, 0, 0, 0.40); // орешек языка
+    blk(g, 0x1c1a17, 0.15, 0, 1.58, 0.50, 0.20, 0.08); // пряжка подпружиной
+    cylB(g, 0x2a2422, -0.55, 0, 1.04, 0.05, 0.22, 'z'); // штык
+  } else if (k === 'art') {
+    blk(g, _shade(c, .72), 0, 0, 0.34, 2.5, 0.55, 0.22); // лафет
+    cylB(g, 0x333333, 1.05, 0, 0.60, 0.15, 2.3, 'x'); // ствол
+    coneB(g, 0x333333, 2.10, 0, 0.60, 0.26, 0.48, 'x'); // казённая часть
+    cylB(g, 0x2a2422, -1.0, 0, 0.40, 0.07, 1.1, 'x'); // прицеп
+    sphB(g, 0x2a2422, -1.25, 0, 0.34, 0.13); // башмак
+    wheelB(g, 0.50, 0.28, 0.18, 0.62, 0.50); wheelB(g, 0.50, 0.28, 0.18, -0.62, 0.50);
+    cylB(g, 0x1c1a17, 1.05, 0, 0.78, 0.06, 0.55, 'x'); // насадка прицельной
+    blk(g, 0x3a2a1a, -0.6, 0, 0.55, 0.70, 0.40, 0.16); // подставка
+  } else if (k === 'tank') {
+    blk(g, _shade(c, .78), 0, 0, 0.55, 4.55, 2.45, 0.85); // корпус
+    blk(g, _shade(c, .62), 0, 1.34, 0.60, 4.35, 0.44, 0.85); // гусеница лево
+    blk(g, _shade(c, .62), 0, -1.34, 0.60, 4.35, 0.44, 0.85); // гусеница право
+    for (var i = 0; i < 5; i++) {
+      wheelB(g, 0.42, 0.38, -1.35 + i * 0.72, 1.42, 0.42); wheelB(g, 0.42, 0.38, -1.35 + i * 0.72, -1.42, 0.42);
+    }
+    blk(g, _shade(c, .90), 0, 0, 1.28, 2.15, 1.78, 0.62); // башня
+    blk(g, _shade(c, .48), -0.15, 0, 1.36, 0.78, 1.95, 0.60); // крышка башни
+    blk(g, _shade(c, .62), 1.22, 0, 1.28, 1.55, 0.60, 0.60); // казённый блок
+    cylB(g, 0x2a2422, 2.60, 0, 1.28, 0.15, 2.55, 'x'); // ствол
+    cylB(g, 0x3a3a3c, 3.75, 0, 1.28, 0.22, 0.42, 'x'); // дульный тормоз
+    cylB(g, 0x2a2a2a, -0.30, 0, 1.90, 0.045, 1.95, 'z'); // антенна
+    // детали
+    blk(g, _shade(c, .70), -2.15, 0, 0.55, 0.28, 1.80, 0.28); // хвостовики
+    for (var s3 = -1; s3 <= 1; s3 += 2) {
+      blk(g, _shade(c, .85), 0.0, s3 * 1.30, 1.02, 4.0, 0.36, 0.28); // накладки
+    }
+    cylB(g, 0x2a2a2a, -1.70, 1.34, 1.35, 0.09, 0.34, 'x'); // дульнопусковой газик
+    cylB(g, 0x2a2a2a, -1.70, -1.34, 1.35, 0.09, 0.34, 'x');
+    blk(g, 0x1c1a17, 0.4, 0, 1.66, 1.4, 1.3, 0.14); // люк башни
+    blk(g, 0x1c1a17, -2.05, 0, 0.80, 0.14, 1.60, 0.30); // снятая защелка
+  } else if (k === 'apc') {
+    blk(g, _shade(c, .85), 0, 0, 0.48, 4.30, 1.95, 0.62); // корпус
+    blk(g, _shade(c, .60), 0, 1.10, 0.78, 3.85, 0.36, 0.48); // накладка лево
+    blk(g, _shade(c, .60), 0, -1.10, 0.78, 3.85, 0.36, 0.48); // накладка право
+    blk(g, _shade(c, 1.10), 0, 0, 1.00, 2.00, 1.40, 0.38); // крыша
+    blk(g, _glass(), 1.52, 0, 0.70, 0.45, 1.30, 0.38); // лобовое стекло
+    blk(g, 0x1c1a17, 0, 0, 1.30, 0.55, 1.30, 0.14); // барьер
+    cylB(g, 0x2a2422, 2.20, 0, 1.00, 0.11, 1.80, 'x'); // ствол
+    cylB(g, 0x3a3a3a, 2.95, 0, 1.00, 0.16, 0.34, 'x'); // дульный тормоз
+    sphB(g, 0xd4d0c8, -1.15, 0, 1.30, 0.30); // якорная кромка
+    for (var j = 0; j < 2; j++) { // 4 колеса
+      wheelB(g, 0.44, 0.32, 1.45, j ? 0.78 : -0.78, 0.44); wheelB(g, 0.44, 0.32, -1.45, j ? 0.78 : -0.78, 0.44);
+    }
+    cylB(g, 0x2a2a2a, -1.35, 0, 1.48, 0.04, 1.75, 'z'); // антенна
+    // детали
+    blk(g, _shade(c, .70), -1.35, 0, 1.30, 0.70, 1.30, 0.14); // пак
+    blk(g, _shade(c, .78), 0, 0.98, 0.62, 2.4, 0.12, 0.32); // ступенька
+    blk(g, _shade(c, .78), 0, -0.98, 0.62, 2.4, 0.12, 0.32); // ступенька
+  }
+  return g;
+}
+
+/* --- формирования, метки --- */
+function _formation(pc, era, count, meta) {
+  meta = meta || {};
+  var g = new T.Group();
+  g.userData = { kind: 'formation', era: era };
+  var units = [];
+  try {
+    var s = window.G && window.G.armyx;
+    if (s && Array.isArray(s.u)) {
+      var ax = s.u.filter(function(u){ return u && u.l === 0; });
+      ax.forEach(function(u){
+        var m = Number(u.m) || 60;
+        var n = Math.max(1, Math.ceil(m / 60));
+        var kind = (u.t === 'cav' || u.t === 'tank' || u.t === 'art' || u.t === 'inf' || u.t === 'apc') ? u.t : 'inf';
+        if (era === 1 && (kind === 'tank' || kind === 'apc')) kind = 'inf';
+        for (var i = 0; i < n; i++) units.push({ kind: kind, m: m });
+      });
+    }
+  } catch(e){}
+  if (!units.length) {
+    try {
+      if (window.G && G.gov && G.gov.x && Array.isArray(G.gov.x.ar)) {
+        var ar = G.gov.x.ar;
+        var leaves = ar.filter(function(u){ return u && u.l === 0; });
+        if (!leaves.length) leaves = ar;
+        leaves.forEach(function(u){
+          var m = Number(u.m) || 60;
+          var n = Math.max(1, Math.ceil(m / 60));
+          var kind = (u.t === 'cav' || u.t === 'tank' || u.t === 'art' || u.t === 'inf' || u.t === 'apc') ? u.t : 'inf';
+          if (era === 1 && (kind === 'tank' || kind === 'apc')) kind = 'inf';
+          for (var i = 0; i < n; i++) units.push({ kind: kind, m: m });
+        });
+      }
+    } catch(e){}
+  }
+  if (!units.length) {
+    var std = era === 1 ? ['inf','inf','cav','inf','inf','cav','inf','inf','art','inf']
+      : era === 2 ? ['inf','inf','cav','inf','cav','inf','inf','art','inf','cav']
+      : era === 3 ? ['inf','inf','tank','inf','art','inf','art','inf','inf','inf']
+      : ['inf','apc','inf','tank','inf','art','inf','apc','inf','inf'];
+    units = std.map(function(k){ return { kind: k, m: 60 }; });
+  }
+  for (var i = 0; i < units.length; i++) {
+    var kind = units[i].kind;
+    var u = unitModel(kind, pc, era);
+    var col = i % 5, row = Math.floor(i / 5);
+    u.position.set((col - 2) * 5.4, (row - 0.5) * 7.5, 0);
+    u.rotation.z = 0;
+    g.add(u);
+  }
+  return g;
+}
+function _unitMarker(m, era) {
+  var g = new T.Group();
+  g.userData = { kind: 'unit-marker', fl: [] };
+  var pc = m.pc || 0x53789a;
+  var count = Math.min(9, Math.max(3, Math.round(Number(m.count) || 4)));
+  for (var k = 0; k < count; k++) {
+    var kind = era === 1 ? (k % 3 === 2 ? 'cav' : 'inf') : era === 2 ? (k % 3 === 2 ? 'cav' : 'inf') : era === 3 ? (k % 4 === 3 ? 'tank' : 'inf') : (k % 3 === 2 ? 'apc' : 'inf');
+    var u = unitModel(kind, pc, era);
+    var row = Math.floor(k / 3), col = k % 3;
+    u.position.set((col - 1) * 6.0, (row - 1.5) * 7.0, 0);
+    g.add(u);
+  }
+  for (var i = 0; i < 5; i++) {
+    var f = new T.Mesh(_go('fl', function(){ return new T.SphereGeometry(0.8, 8, 6); }), new T.MeshBasicMaterial({color:0xffaa33, transparent:true, opacity:.95}));
+    f.position.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 16, 2);
+    g.add(f); g.userData.fl.push(f);
+  }
+  return g;
+}
+function _battleGroup(m, era) {
+  var g = new T.Group();
+  g.userData = { kind: 'battle-group', fl: [] };
+  var pc = m.pc || 0x53789a, ec = m.ec || 0x9aa080;
+  var n = Math.min(5, Math.max(2, Math.round(Number(m.count) || 4)));
+  var kinds = era === 1 ? ['inf','cav'] : era === 2 ? ['inf','cav','art'] : era === 3 ? ['inf','tank','art'] : ['inf','apc','tank','art'];
+  for (var side = -1; side <= 1; side += 2) {
+    for (var k = 0; k < n; k++) {
+      var kind = kinds[(k + (side === 1 ? 1 : 0)) % kinds.length];
+      if (era === 1) kind = k % 3 === 2 ? 'cav' : 'inf';
+      var u = unitModel(kind, side < 0 ? pc : ec, era);
+      u.position.set(side * (7.0 + (k % 2) * 3.0), (Math.floor(k / 2) - 1.5) * 5.6, 0);
+      if (side > 0) u.rotation.z = Math.PI;
+      g.add(u);
+    }
+  }
+  for (var i = 0; i < 5; i++) {
+    var f = new T.Mesh(_go('fl', function(){ return new T.SphereGeometry(1.0, 8, 6); }), new T.MeshBasicMaterial({color:0xffaa33, transparent:true, opacity:.95}));
+    f.position.set((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 20, 2);
+    g.add(f); g.userData.fl.push(f);
+  }
+  return g;
+}
+
+/* --- геометрия маркеров: точные координаты подразделения --- */
+function markerPoint(m) {
+  if (!m || typeof m !== 'object') return null;
+  var ml = null, mn = null, direct = false;
+  if (typeof m.lat === 'number' && typeof m.lng === 'number' && isFinite(m.lat) && isFinite(m.lng) && Math.abs(m.lat) <= 90 && Math.abs(m.lng) <= 180) {
+    ml = m.lat; mn = m.lng; direct = true;
+  } else {
+    try {
+      if (window.getCountryCenter) { var c = window.getCountryCenter(m.target); if (c && isFinite(c[0]) && isFinite(c[1])) { ml = c[0]; mn = c[1]; } }
+    } catch(e){}
+  }
+  if (ml === null) return null;
+  if (!direct) {
+    if (m.offset === 'north') ml = ml + 2.5;
+    else if (m.offset === 'south') ml = ml - 2.5;
+    else if (m.offset === 'east') mn = mn + 2.5;
+    else if (m.offset === 'west') mn = mn - 2.5;
+  }
+  var o = {};
+  o.lat = ml; o.lng = mn;
+  var mc = Number(m.count);
+  if (isFinite(mc)) o.count = Math.max(1, Math.min(30, Math.round(mc)));
+  return o;
+}
+function planAxes(p){ return (p && p.geo && p.geo.axes) || []; }
+function armyPosition(i,a){
+  if(!a) return null;
+  var axes=planAxes(a);
+  if(!axes.length) return null;
+  var ax=axes[i%axes.length];
+  var mid=null;
+  if(ax&&ax.mid&&isFinite(ax.mid[0])&&isFinite(ax.mid[1])) mid=ax.mid;
+  else if(ax&&ax.from&&ax.to&&isFinite(ax.from[0])&&isFinite(ax.to[0])&&isFinite(ax.from[1])&&isFinite(ax.to[1])) mid=[(ax.from[0]+ax.to[0])/2,(ax.from[1]+ax.to[1])/2];
+  else return null;
+  return { lat: mid[0], lng: mid[1] };
+}
+/* --- доступный API тестов и игры --- */
+
 /* сплайн Катмулла-Рома по точкам [a,b] */
 function crs(P,n){var out=[],i,k,t,t2,t3;for(i=0;i<P.length-1;i++){var p0=P[Math.max(0,i-1)],p1=P[i],p2=P[i+1],p3=P[Math.min(P.length-1,i+2)];for(k=0;k<n;k++){t=k/n;t2=t*t;t3=t2*t;out.push([0,1].map(function(c){return .5*(2*p1[c]+(-p0[c]+p2[c])*t+(2*p0[c]-5*p1[c]+4*p2[c]-p3[c])*t2+(-p0[c]+3*p1[c]-3*p2[c]+p3[c])*t3);}));}}out.push(P[P.length-1]);return out;}
 function mkRoute(a,b,sd){var r=rg(sd),dx=b.lng-a.lng,dy=b.lat-a.lat,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L,n=L>3?3:L>1.2?2:1,P=[[a.lat,a.lng]],k,i,cum=[0],bb=[1e9,1e9,-1e9,-1e9];
@@ -223,26 +956,12 @@ function mkCity(c,e,lod){var r=rg(hs(c.n)),tr=tier(c),Rr=[14,22,32,48][tr],B=new
  if(tr>=2&&kind!=='tv'&&kind!=='eiffel')B.disc(0,0,6,.22,B.k(0xcfc6b2,.04),10);
  if(sty==='paris'&&sp.length){var ap=pol(sp[0],7),pc=Math.cos(sp[0]+1.5708)*1.8,ps=Math.sin(sp[0]+1.5708)*1.8,st0=B.k(0xd8cfb8,.04);B.box(ap[0]+pc,ap[1]+ps,.2,1.6,1.6,4.2,sp[0],st0,.5);B.box(ap[0]-pc,ap[1]-ps,.2,1.6,1.6,4.2,sp[0],st0,.5);B.box(ap[0],ap[1],4.4,1.8,5.2,1.2,sp[0],st0,.5);}
  var g=new T.Group();g.add(B.mesh());if(Bt.p.length)g.add(Bt.mesh(tmat()));var CC=[0xdd3333,0x3399cc,0xeeeeee,0x333333,0xeeaa44,0x33aa55],nc=hh?(e===1?5:e===4?18:11):0,cars=[],cr;
- for(i=0;i<nc&&paths.length;i++){cr=window.V3D?(e===1?V3D.cart(CC[i%6]):V3D.car(CC[i%6])):new T.Group();if(!window.V3D)bx(cr,2.2,1.1,.9,e===1?0x2a2a2a:CC[i%6],0,0,0);cr.u={s:(r()*2-1)*Rr*.9,v:(r()<.5?1:-1)*(3+r()*4),p:(r()*paths.length)|0,L:Rr*.9};g.add(cr);cars.push(cr);}
+ for(i=0;i<nc&&paths.length;i++){var ST_=_streetTypes(e);var _st=ST_[(i%ST_.length)];if(e!==1&&_st.indexOf('horseCarriage')===0)_st=ST_[0];cr=_street(e,_st,CC[i%6]);cr.u={s:(r()*2-1)*Rr*.9,v:(r()<.5?1:-1)*(3+r()*4),p:(r()*paths.length)|0,L:Rr*.9};g.add(cr);cars.push(cr);}
  g.userData.cars=cars;g.userData.paths=paths;g.userData.sty=sty;return g;}
 function freeCity(g){sc.remove(g);g.traverse(function(o){if(o.userData&&o.userData.own&&o.geometry)o.geometry.dispose();});}
-function mkPlane(e,kind,c){if(window.V3D)return V3D.plane(e,kind,c);var g=new T.Group();
- if(e===1){bx(g,7,1.2,1.2,c,0,0,0);bx(g,1.8,10,.25,0xd9cfae,.5,0,.2);bx(g,1.8,10,.25,0xd9cfae,.5,0,1.9);bx(g,1,4,.2,c,-3.3,0,.4);bx(g,1,.2,1.8,c,-3.3,0,.4);}
- else if(e<4){var w=kind==='b'?16:11;bx(g,8,1.5,1.5,c,0,0,0);bx(g,2.6,w,.35,c,.5,0,.4);bx(g,1.2,5,.25,c,-3.6,0,.5);bx(g,1.2,.25,2,c,-3.7,0,.5);cy(g,.6,.4,0x222222,4.1,0,.2);if(kind==='b'){cy(g,.5,2,0x333333,.5,4,0);cy(g,.5,2,0x333333,.5,-4,0);}}
- else{var big=kind==='c',cc=big?0xf2f2f2:c,L=big?14:9,a,b;bx(g,L,1.4,1.4,cc,0,0,0);
-  a=bx(g,3.2,big?8:6,.25,cc,-.5,big?3.8:3,.3);a.rotation.z=.6;b=bx(g,3.2,big?8:6,.25,cc,-.5,big?-3.8:-3,.3);b.rotation.z=-.6;
-  bx(g,1.6,4,.2,cc,-L/2+1,0,.5);bx(g,1.6,.25,2.2,big?0x3366cc:cc,-L/2+1,0,.5);}
- return g;}
-function mkTrain(e,c){if(window.V3D)return V3D.train(e,c);var g=new T.Group(),i;
- if(e<4){bx(g,6,2.2,2.2,0x1d1d1d,0,0,.4);var b=cy(g,1.2,5,0x2a2a2a,.5,0,1.2);b.rotation.y=Math.PI/2;cy(g,.5,2,0x111111,1.8,0,2.4);for(i=1;i<4;i++)bx(g,5,2,2,i%2?0x7a5233:c,-i*6.2,0,.4);}
- else{bx(g,9,2.2,2.2,0xf5f5f5,0,0,.4);bx(g,2.5,1.8,1.6,0xf5f5f5,5.2,0,.4);for(i=1;i<5;i++){bx(g,8,2.1,2.1,0xf5f5f5,-i*8.4,0,.4);bx(g,8,2.15,.5,c,-i*8.4,0,1.2);}}
- return g;}
-function mkUnit(k,c,e){if(window.V3D)return V3D.unit(k,c,e);var g=new T.Group();
- if(k==='inf'){cy(g,.5,1.4,c,0,0,0);sp(g,.45,0xe8c39e,0,0,1.8);bx(g,1.4,.2,.2,0x222222,.6,.3,1);}
- else if(k==='tank'){bx(g,e===4?5:4.4,2.8,1.1,c,0,0,.3);bx(g,2.2,1.9,.9,c,-.2,0,1.4);bx(g,3.4,.4,.4,0x222222,2.2,0,1.6);bx(g,5,.5,.5,0x1a1a1a,0,1.5,0).scale.z=.7;bx(g,5,.5,.5,0x1a1a1a,0,-1.5,0).scale.z=.7;}
- else if(k==='cav'){bx(g,2.6,.9,1.2,0x6b4a2b,0,0,.6);bx(g,.8,.5,1,0x6b4a2b,1.5,0,1.4);cy(g,.45,1.2,c,0,0,1.8);}
- else{bx(g,3,1.6,.5,0x3a3a3a,0,0,.5);bx(g,3.6,.5,.5,0x222222,1.8,0,1.2).rotation.y=-.3;cy(g,.9,.3,0x222222,-.2,1,.4).rotation.x=Math.PI/2;}
- return g;}
+function mkPlane(e,kind,c){return planeModel(e,kind,c);}
+function mkTrain(e,c){return trainModel(e,c,e===2?'streamliner':null);}
+function mkUnit(k,c,e){return unitModel(k,c,e);}
 function mkMis(kind){var g=new T.Group(),m;
  if(kind==='m'){m=cy(g,.7,7,0xeeeeee,0,0,0);m.rotation.y=Math.PI/2;m=new T.Mesh(new T.ConeGeometry(.7,2,8).rotateX(Math.PI/2),mat(0xcc3333));m.rotation.y=Math.PI/2;m.position.set(3.9,0,0);g.add(m);sp(g,1.1,0xff9922,-4.2,0,0);}
  else{bx(g,3,.5,.3,0x4a4f55,0,0,0);var a=bx(g,2.4,5,.2,0x4a4f55,-.6,2.2,0);a.rotation.z=.9;a=bx(g,2.4,5,.2,0x4a4f55,-.6,-2.2,0);a.rotation.z=-.9;sp(g,.5,0xff5522,-2,0,0);}
@@ -253,7 +972,8 @@ function mkQuad(){var g=new T.Group();bx(g,1.8,1.8,.6,0x2b2f36,0,0,0);var p=[[1.
 function clear(a){a.forEach(function(o){sc.remove(o.g||o);if(o.s)sc.remove(o.s);if(o.t)sc.remove(o.t);});a.length=0;}
 function warPts(){var W=[],p=window.G&&G.player&&cen(G.player),pc=p?col(G.player):0x3a9bb8;
  wars().slice(0,4).forEach(function(n){var q=cen(n);if(p&&q)W.push({n:n,p:p,q:q,f:[(p[0]+q[0])/2,(p[1]+q[1])/2],pc:pc,ec:col(n)});});
- (G.mapMarkers||[]).forEach(function(m){if(m&&(m.type==='unit'||m.type==='battle')){var c=cen(m.target);if(c&&p)W.push({n:'m'+m.target,p:p,q:c,f:c,pc:pc,ec:/^#[0-9a-f]{6}$/i.test(m.color||'')?new T.Color(m.color).getHex():0xcc3333});}});
+ (G.mapMarkers||[]).forEach(function(m){if(m&&(m.type==='unit'||m.type==='battle')){var mp=markerPoint(m);var c=mp?[mp.lat,mp.lng]:cen(m.target);if(c&&p)W.push({n:'m'+m.target,p:p,q:c,f:c,pc:pc,ec:/^#[0-9a-f]{6}$/i.test(m.color||'')?new T.Color(m.color).getHex():0xcc3333,count:mp?mp.count:0});}});
+ try{var _plans=(window.G&&G.gov&&G.gov.plans)||[];_plans.forEach(function(pl){if(!pl||!pl.geo||!(pl.geo.axes&&pl.geo.axes.length))return;var f=armyPosition(0,pl);if(!f||!p)return;W.push({n:'pl'+(pl.id||''),p:p,q:[f.lat,f.lng],f:[f.lat,f.lng],pc:pc,ec:pl.color?new T.Color(pl.color).getHex():0xcc3333,count:0});});}catch(e){}
  return W.slice(0,8);}
 function build(){var e=era();clear(PL);clear(TR);clear(WR);clear(DR);clear(ST);clear(FX);if(rails){sc.remove(rails);rails=null;}
  WP=warPts();var w=WP.length>0,i,civ=e===1?2:e===2?5:e===3?4:10;
@@ -286,7 +1006,8 @@ function boom(la,ln){var m=new T.Mesh(US,new T.MeshBasicMaterial({color:0xff8822
 function bad(e){console.error('[3D]',e);if(bd_)bd_.textContent='3D ошибка: '+(e&&e.message||e);bd_&&(bd_.style.color='#ff8080');}
 function frame(ts){raf=requestAnimationFrame(frame);try{draw(ts);}catch(e){bad(e);}}
 function draw(ts){var dt=Math.min(.1,(ts-t0)/1000||0);t0=ts;if(!M||!window.G||!G.player)return;
- var ct=M.getContainer(),w=ct.clientWidth,h=ct.clientHeight;if(w!==cw||h!==ch){cw=w;ch=h;rd.setSize(w,h);cam.left=-w/2;cam.right=w/2;cam.top=h/2;cam.bottom=-h/2;var Yc=-h/(2*COS);cam.position.set(w/2,Yc-D*SIN,D*COS);cam.lookAt(w/2,Yc,0);cam.updateProjectionMatrix();}
+ var ct=M.getContainer(),w=ct.clientWidth,h=ct.clientHeight;if(w!==cw||h!==ch){cw=w;ch=h;rd.setSize(w,h);cam.left=-w/2;cam.right=w/2;cam.top=h/2;cam.bottom=-h/2;var Yc=-h/(2*COS);cam.position.set(w/2,Yc-D*SIN,D*COS);cam.lookAt(w/2,Yc,0);cam.updateProjectionMatrix();
+  var dl2=sc.children.filter(function(o){return o.isDirectionalLight;})[0];if(dl2){dl2.position.set(w/2-D*.5,Yc-D*.45,D*.85);dl2.target.position.set(w/2,Yc,0);dl2.target.updateMatrixWorld();var sc2=dl2.shadow.camera;sc2.left=-w*.6;sc2.right=w*.6;sc2.top=h*.6;sc2.bottom=-h*.6;sc2.near=1;sc2.far=D*2.3;sc2.updateProjectionMatrix();}}
  var z=M.getZoom(),mp=156543.03*Math.cos(M.getCenter().lat*Math.PI/180)/Math.pow(2,z),k=250/mp,kv=Math.min(2.4,Math.max(.8,k*3)),kw=Math.min(4,Math.max(1.3,k*3.5)),e=era(),bd=M.getBounds().pad(.25),tt=ts/1000,bb=3,lod=z<9?0:z<11?1:2,i;
  /* города и машины */
  for(i=0;i<cities.length;i++){var c=cities[i],on=z>=7&&bd.contains([c.lat,c.lng]),g=C[c.n];
@@ -309,9 +1030,9 @@ function draw(ts){var dt=Math.min(.1,(ts-t0)/1000||0);t0=ts;if(!M||!window.G||!G
   var f=function(t){return[p.a[0]+(p.b[0]-p.a[0])*t,p.a[1]+(p.b[1]-p.a[1])*t];},P=f(p.t),P2=f(Math.min(1,p.t+.02)),A=pt(P[0],P[1]),B=pt(P2[0],P2[1]),al=(8+16*Math.sin(Math.PI*p.t))*kv*p.k;
   p.g.position.set(A[0],A[1],al);p.g.scale.setScalar(kv*p.k);p.g.rotation.z=Math.atan2(B[1]-A[1],B[0]-A[0]);p.s.position.set(A[0],A[1],.2);p.s.scale.set(8*kv*p.k,5*kv*p.k,.1);p.s.rotation.z=p.g.rotation.z;if(p.g.userData.pr)p.g.userData.pr.rotation.x+=dt*18;});
  /* армии */
- WR.forEach(function(r){var on=z>=7;r.g.visible=on;if(!on)return;put(r.g,r.W.f[0],r.W.f[1],kw,0);r.g.userData.fl.forEach(function(m){m.visible=Math.random()<.07;});});
+ WR.forEach(function(r){var on=z>=7;r.g.visible=on;if(!on)return;put(r.g,r.W.f[0],r.W.f[1],kw,0);var _fl=Array.isArray(r.g.userData.fl)?r.g.userData.fl:[];_fl.forEach(function(m){m.visible=Math.random()<.07;});});
  /* дроны и ракеты (современность, только война) */
- DR.forEach(function(d){var on=z>=7;d.g.visible=on;if(!on)return;var la=d.W.f[0]+.9*Math.sin(tt*d.w+d.ph),ln=d.W.f[1]+1.4*Math.cos(tt*d.w+d.ph);put(d.g,la,ln,kv*1.6,16*kv);d.g.userData.rot.forEach(function(r){r.rotation.z=tt*30;});d.g.userData.led.visible=Math.floor(tt*2)%2===0;});
+ DR.forEach(function(d){var on=z>=7;d.g.visible=on;if(!on)return;var la=d.W.f[0]+.9*Math.sin(tt*d.w+d.ph),ln=d.W.f[1]+1.4*Math.cos(tt*d.w+d.ph);put(d.g,la,ln,kv*1.6,16*kv);var _rot=Array.isArray(d.g.userData.rot)?d.g.userData.rot:[];_rot.forEach(function(r){r.rotation.z=tt*30;});if(d.g.userData.led)d.g.userData.led.visible=Math.floor(tt*2)%2===0;});
  if(e===4&&WP.length&&z>=7){spT-=dt;if(spT<=0){spT=R(2,4.5);strike(Math.random()<.55?'m':'d');}}
  for(i=ST.length-1;i>=0;i--){var s=ST[i];s.u+=dt/s.dur;var tf=Math.min(1,s.u),la=s.a[0]+(s.b[0]-s.a[0])*tf,ln=s.a[1]+(s.b[1]-s.a[1])*tf,Q=pt(la,ln),zz=s.H*Math.sin(Math.PI*tf)*kv*.6,
    Q2=pt(s.a[0]+(s.b[0]-s.a[0])*Math.min(1,tf+.02),s.a[1]+(s.b[1]-s.a[1])*Math.min(1,tf+.02));
@@ -327,12 +1048,14 @@ function load(){cities=[];try{Object.keys(CITIES_DATA).forEach(function(cn){CITI
 function detach(){if(raf)cancelAnimationFrame(raf);raf=0;if(cv&&cv.parentNode)cv.parentNode.removeChild(cv);try{rd&&rd.dispose();}catch(e){}M=null;rd=null;C={};PL=[];TR=[];WR=[];DR=[];ST=[];FX=[];rails=null;sig='';cw=ch=0;}
 function attach(m){M=m;cv=document.createElement('canvas');cv.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;z-index:450;pointer-events:none;display:none';m.getContainer().appendChild(cv);bd_=document.createElement('div');bd_.style.cssText='position:absolute;left:8px;bottom:8px;z-index:460;font:10px system-ui;color:#9fd;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:4px;pointer-events:none';bd_.textContent='3D: ожидание';m.getContainer().appendChild(bd_);
  rd=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true});rd.setPixelRatio(Math.min(2,window.devicePixelRatio||1));rd.setClearColor(0,0);
- sc=new T.Scene();cam=new T.OrthographicCamera(-1,1,1,-1,1,9000);sc.add(new T.HemisphereLight(0xdfe8ff,0x4a4a40,.95));var dl=new T.DirectionalLight(0xfff2d8,.7);dl.position.set(-.5,-.4,.8);sc.add(dl);
+ rd.outputEncoding=T.sRGBEncoding;rd.toneMapping=T.ACESFilmicToneMapping;rd.toneMappingExposure=1.12;
+ rd.shadowMap.enabled=true;rd.shadowMap.type=T.PCFSoftShadowMap;
+ sc=new T.Scene();cam=new T.OrthographicCamera(-1,1,1,-1,1,9000);sc.add(new T.HemisphereLight(0xdfe8ff,0x4a4a40,1.05));var dl=new T.DirectionalLight(0xfff2d8,1.05);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);dl.shadow.bias=-0.0002;dl.shadow.normalBias=.04;dl.shadow.intensity=.55;sc.add(dl);sc.add(dl.target);
  m.on('zoomstart',function(){cv.style.display='none';});m.on('zoomend',chk);if(!cities.length)load();}
 function chk(){if(!M||!cv)return;var on=M.getZoom()>=7&&window.G&&G.player;cv.style.display=on?'block':'none';if(on&&!raf){t0=performance.now();raf=requestAnimationFrame(frame);}if(!on&&raf){cancelAnimationFrame(raf);raf=0;}}
 setInterval(function(){try{var m=window.map;if(!m||!window.L||!window.G||!G.player){if(M)detach();return;}
  if(m!==M){if(M)detach();attach(m);}chk();if(bd_&&bd_.style.color!=='rgb(255, 128, 128)')bd_.textContent='3D: зум '+M.getZoom()+(M.getZoom()<7?' (приблизьте до 7)':' · городов '+cities.length);
  var s=era()+'|'+G.player+'|'+wars().join(',')+'|'+(G.mapMarkers||[]).filter(function(x){return x&&(x.type==='unit'||x.type==='battle');}).length;
  if(s!==sig&&cities.length){sig=s;build();}}catch(e){bad(e);}},700);
-window.VESTARA3D={_mk:mkCity,_route:mkRoute,_sty:styleOf,rebuild:function(){sig='';}};
+window.VESTARA3D={_mk:mkCity,_route:mkRoute,_sty:styleOf,rebuild:function(){sig='';},_unit:function(k,c,e){return unitModel(k,c,e);},_plane:function(e,kind,c){return planeModel(e,kind,c);},_formation:function(pc,e,count,meta){return _formation(pc,e,count,meta);},_unitMarker:function(m,e){return _unitMarker(m,e);},_battleGroup:function(m,e){return _battleGroup(m,e);},_streetTypes:function(era){return _streetTypes(era);},_street:function(era,type,c){return _street(era,type,c);},_train:function(era,c,variant){return trainModel(era,c,variant);},markerPoint:function(m){return markerPoint(m);},armyPosition:function(i,a){return armyPosition(i,a);}};
 })();

@@ -5971,6 +5971,30 @@ function getClosestPoints(countryA, countryB){
   return { ptA: a, ptB: b, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
 }
 
+function markerPoint(m){
+  if (!m || typeof m !== 'object') return null;
+  var ml = null, mn = null, direct = false;
+  if (typeof m.lat === 'number' && typeof m.lng === 'number' &&
+      isFinite(m.lat) && isFinite(m.lng) && Math.abs(m.lat) <= 90 && Math.abs(m.lng) <= 180) {
+    ml = m.lat; mn = m.lng; direct = true;
+  } else {
+    var c = getCountryCenter(m.target);
+    if (c && isFinite(c[0]) && isFinite(c[1])) { ml = c[0]; mn = c[1]; }
+  }
+  if (ml === null) return null;
+  if (!direct) {
+    if (m.offset === 'north') ml = ml + 2.5;
+    else if (m.offset === 'south') ml = ml - 2.5;
+    else if (m.offset === 'east') mn = mn + 2.5;
+    else if (m.offset === 'west') mn = mn - 2.5;
+  }
+  var o = {};
+  o.lat = ml; o.lng = mn;
+  var mc = Number(m.count);
+  if (isFinite(mc)) o.count = Math.max(1, Math.min(30, Math.round(mc)));
+  return o;
+}
+
 function resolveMarkerPosition(m){
   if (!m) return null;
 
@@ -6001,15 +6025,8 @@ function resolveMarkerPosition(m){
     if (closest) return closest.mid;
   }
 
-  if (m.offset){
-    var pos = getCountryCenterWithOffset(m.target, m.offset);
-    if (pos) return pos;
-  }
-
-  var pos = getCountryCenter(m.target);
-  if (pos && isFinite(pos[0]) && isFinite(pos[1]) && Math.abs(pos[0]) <= 90 && Math.abs(pos[1]) <= 180) {
-    return pos;
-  }
+  var mp = markerPoint(m);
+  if (mp) return [mp.lat, mp.lng];
   return null;
 }
 
@@ -8892,17 +8909,18 @@ if (PAX_MAPMODE === 'outline') PAX_MAPMODE = 'political';
 /* ===== РЕЛЬЕФ: физическая карта (горы, леса, пустыни) под полупрозрачной политической раскраской ===== */
 var PAX_RELIEF = true;
 try { PAX_RELIEF = localStorage.getItem('paxai_relief') !== '0'; } catch(e){}
-var PAX_RELIEF_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}';
+var PAX_BASE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 function paxReliefAttach(m){
   if (!m || !window.L) return;
-  if (!m.getPane('relief')){
-    var pn = m.createPane('relief'); pn.style.zIndex = 210; pn.style.pointerEvents = 'none'; pn.classList.add('pax-relief-pane');
+  if (!m.getPane('paxBaseMap')){
+    var pn = m.createPane('paxBaseMap'); pn.style.zIndex = 180; pn.style.pointerEvents = 'none'; pn.classList.add('pax-basemap-pane');
   }
-  m._paxRelief = L.tileLayer(PAX_RELIEF_URL, { pane:'relief', maxNativeZoom:8, maxZoom:12, noWrap:true,
-    bounds:[[-85,-180],[85,180]], keepBuffer:3, updateWhenIdle:false });
+  m._paxRelief = L.tileLayer(PAX_BASE_URL, { pane:'paxBaseMap', maxNativeZoom:19, maxZoom:19,
+    bounds:[[-85,-180],[85,180]], keepBuffer:2, updateWhenIdle:true, updateWhenZooming:false,
+    attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors' });
   if (PAX_RELIEF) m._paxRelief.addTo(m);
   var Credit = L.Control.extend({ options:{ position:'bottomright' }, onAdd:function(){
-    var d = L.DomUtil.create('div', 'pax-relief-credit'); d.textContent = 'Рельеф: Esri, USGS, NOAA';
+    var d = L.DomUtil.create('div', 'pax-relief-credit'); d.textContent = '© OpenStreetMap contributors';
     d.style.display = PAX_RELIEF ? '' : 'none'; m._paxReliefCredit = d; return d;
   }});
   new Credit().addTo(m);
