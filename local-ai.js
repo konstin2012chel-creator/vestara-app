@@ -323,6 +323,8 @@
           clearLoadingFlag();
           refreshModelList();
           if (id !== wanted) {
+            selectedModel = id;
+            try { localStorage.setItem(STORAGE_KEY, id); } catch (e) { /* необязательно */ }
             setStatus('Выбранная модель недоступна на этом устройстве. Работает: ' + MODEL_INFO[id].title + '.', 'ready');
           } else {
             setStatus('Модель готова к работе: ' + MODEL_INFO[id].title + '.', 'ready');
@@ -413,7 +415,7 @@
       enginePromise = null;
 
       setStatus('Шаг 2 из 3: удаляю кэш модели из браузера…', 'loading');
-      if (current && typeof current.clearCache === 'function') await current.clearCache().catch(noop);
+      await deleteModelFiles(modelToRepair).catch(noop);
 
       setStatus('Шаг 3 из 3: скачиваю модель заново — не закрывайте вкладку…', 'loading');
       await load();
@@ -433,7 +435,22 @@
   }
 
   function describeError(err) {
-    return err && err.vestaraFriendly ? err.message : errorMessage(err);
+    if (err && err.vestaraFriendly) return err.message;
+    var msg = errorMessage(err);
+    var low = String(msg || '').toLowerCase();
+    if (/device was lost|insufficient memory|out of memory|memory's not enough|gpu loss/i.test(low)) {
+      return 'Не хватает видеопамяти: модель не смогла загрузиться на этой видеокарте.\nЧто сделать: закройте программы, использующие графику, освободите видеопамять и выберите более лёгкую модель в настройках ИИ.';
+    }
+    if (/quota|storage|no space|not enough space|full/i.test(low)) {
+      return 'Недостаточно места в браузере: файлы модели не помещаются.\nЧто сделать: очистка данных сайта в настройках браузера или выбор более лёгкой модели.';
+    }
+    if (/not\s+loaded|model not loaded|not ready/i.test(low)) {
+      return 'Модель не загрузилась до конца.\nЧто сделать: обновите страницу и попробуйте ещё раз.';
+    }
+    if (/disposed|destroyed|deleted/i.test(low)) {
+      return 'Движок модели был выгружен до окончания запроса.\nЧто сделать: попробуйте ещё раз или перезапустите ИИ.';
+    }
+    return msg || 'Неизвестная ошибка локального ИИ.';
   }
 
   /* ---------- оценка устройства и рекомендации ---------- */

@@ -3,8 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const source = fs.readFileSync(path.join(__dirname, 'local-ai.js'), 'utf8')
-  .replace("import('https://esm.run/@mlc-ai/web-llm@0.2.89')", 'global.__importWebLLM()');
+const source = fs.readFileSync(path.join(__dirname, '..', 'local-ai.js'), 'utf8')
+  .replace(/import\(url\)/g, 'global.__importWebLLM(url)');
 
 function makeContext(webllm) {
   const storage = {};
