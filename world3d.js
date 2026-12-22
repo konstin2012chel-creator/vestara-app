@@ -69,7 +69,26 @@ function ownCol(c){if(ownT!==G.turn){ownC={};ownT=G.turn;}if(ownC[c.n]!==undefin
 /* ---------- модели ---------- */
 /* ---------- процедурный генератор городов: один слитый меш на город, окна через UV-атлас ---------- */
 var FL=.5,TX,CM,TP=Math.PI*2;
-function atlas(){if(!TX){TX=tex(function(x,w,h){x.fillStyle='#e9e6df';x.fillRect(0,0,w,h);x.fillStyle='#6f7f92';x.fillRect(16,14,32,34);x.fillStyle='#a9b8c8';x.fillRect(16,14,32,10);x.fillStyle='#d2cec4';x.fillRect(0,56,w,8);},64,64);TX.wrapS=TX.wrapT=T.RepeatWrapping;}return TX;}
+function atlas(){if(!TX){TX=tex(function(x,w,h){
+  // Фасад: мягкий вертикальный градиент (лёгкий AO вверху, светлее внизу)
+  var gr=x.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#d3cec3');gr.addColorStop(.55,'#e3dfd4');gr.addColorStop(1,'#cfc9bb');x.fillStyle=gr;x.fillRect(0,0,w,h);
+  // Боковые кромки (углы здания читаются чётче)
+  x.fillStyle='rgba(90,80,66,.18)';x.fillRect(0,0,3,h);x.fillRect(w-3,0,3,h);
+  // Окно — тёмное стекло с внутренним свечением
+  x.fillStyle='#1e2631';x.fillRect(9,10,46,44);
+  var wg=x.createLinearGradient(0,10,0,54);wg.addColorStop(0,'#7f95ae');wg.addColorStop(.45,'#46546a');wg.addColorStop(1,'#202936');x.fillStyle=wg;x.fillRect(11,12,42,40);
+  // Светлое «отражение» вверху стекла
+  x.fillStyle='rgba(220,230,240,.22)';x.fillRect(12,13,40,6);
+  // Балконная узор (разрез окна)
+  x.fillStyle='#1e2631';x.fillRect(30,12,4,40);x.fillRect(12,30,40,3);
+  // Горящие окна (тёплая лампа)
+  x.fillStyle='rgba(255,206,120,.9)';x.fillRect(15,18,9,11);x.fillStyle='rgba(255,188,96,.7)';x.fillRect(38,38,9,10);
+  x.fillStyle='rgba(255,236,180,.5)';x.fillRect(15,18,9,3);
+  // Резной карниз (тонкая полоса под сценой окна)
+  x.fillStyle='rgba(255,255,255,.32)';x.fillRect(0,54,w,2);
+  // Оттон утюга — под окном
+  x.fillStyle='rgba(0,0,0,.12)';x.fillRect(9,54,46,3);
+},64,64);TX.wrapS=TX.wrapT=T.RepeatWrapping;}return TX;}
 function cmat(){return CM||(CM=new T.MeshStandardMaterial({map:atlas(),vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:.08}));}
 function GB(r){this.p=[];this.c=[];this.u=[];this.r=r;}
 GB.prototype={
@@ -991,13 +1010,15 @@ function mkCity(c,e,lod){var r=rg(hs(c.n)),tr=tier(c),Rr=[14,22,32,48][tr],B=new
  if(tr>=2&&kind!=='tv'&&kind!=='eiffel')B.disc(0,0,6,.22,B.k(0xcfc6b2,.04),10);
  if(sty==='paris'&&sp.length){var ap=pol(sp[0],7),pc=Math.cos(sp[0]+1.5708)*1.8,ps=Math.sin(sp[0]+1.5708)*1.8,st0=B.k(0xd8cfb8,.04);B.box(ap[0]+pc,ap[1]+ps,.2,1.6,1.6,4.2,sp[0],st0,.5);B.box(ap[0]-pc,ap[1]-ps,.2,1.6,1.6,4.2,sp[0],st0,.5);B.box(ap[0],ap[1],4.4,1.8,5.2,1.2,sp[0],st0,.5);}
  var g=new T.Group();
+ var gmatS=new T.Mesh(new T.CircleGeometry(Rr*2.28,48),gmat(e));gmatS.userData.own=1;gmatS.position.set(0,0,-0.06);gmatS.renderOrder=-2;g.add(gmatS);
  var baseS=new T.Mesh(new T.PlaneGeometry(Rr*3.9,Rr*3.9),groundMat(Rr,e));
  baseS.userData.own=1;baseS.receiveShadow=true;baseS.position.set(0,0,0);g.add(baseS);
  var coreS=new T.Mesh(new T.PlaneGeometry(Rr*2.75,Rr*2.75),asphaltMat(Rr,e));
  coreS.userData.own=1;coreS.receiveShadow=true;coreS.position.set(0,0,.008);g.add(coreS);
  g.add(B.mesh());if(Bt.p.length)g.add(Bt.mesh(tmat()));
  var CC=[0xdd3333,0x3399cc,0xeeeeee,0x333333,0xeeaa44,0x33aa55],nc=hh?(e===1?5:e===4?18:11):(hi?5:3),cars=[],cr;
- for(i=0;i<nc&&paths.length;i++){var ST_=_streetTypes(e);var _st=ST_[(i%ST_.length)];if(e!==1&&_st.indexOf('horseCarriage')===0)_st=ST_[0];cr=_street(e,_st,CC[i%6]);cr.u={s:(r()*2-1)*Rr*.9,v:(r()<.5?1:-1)*(3+r()*4),p:(r()*paths.length)|0,L:Rr*.9};g.add(cr);cars.push(cr);}
+ for(i=0;i<nc&&paths.length;i++){var ST_=_streetTypes(e);var _st=ST_[(i%ST_.length)];if(e!==1&&_st.indexOf('horseCarriage')===0)_st=ST_[0];cr=_street(e,_st,CC[i%6]);cr.u={s:(r()*2-1)*Rr*.9,v:(r()<.5?1:-1)*(3+r()*4),p:(r()*paths.length)|0,L:Rr*.9};
+ var sh=new T.Mesh(new T.CircleGeometry(1.7,20),new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.32,depthWrite:false}));sh.position.set(0,0,.03);sh.renderOrder=1;cr.add(sh);g.add(cr);cars.push(cr);}
  g.userData.cars=cars;g.userData.paths=paths;g.userData.sty=sty;return g;}
 function freeCity(g){sc.remove(g);g.traverse(function(o){if(o.userData&&o.userData.own&&o.geometry)o.geometry.dispose();});}
 function mkPlane(e,kind,c){return planeModel(e,kind,c);}
@@ -1089,9 +1110,13 @@ function load(){cities=[];try{Object.keys(CITIES_DATA).forEach(function(cn){CITI
 function detach(){if(raf)cancelAnimationFrame(raf);raf=0;if(cv&&cv.parentNode)cv.parentNode.removeChild(cv);try{rd&&rd.dispose();}catch(e){}M=null;rd=null;C={};PL=[];TR=[];WR=[];DR=[];ST=[];FX=[];rails=null;sig='';cw=ch=0;}
 function attach(m){M=m;cv=document.createElement('canvas');cv.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;z-index:450;pointer-events:none;display:none';m.getContainer().appendChild(cv);bd_=document.createElement('div');bd_.style.cssText='position:absolute;left:8px;bottom:8px;z-index:460;font:10px system-ui;color:#9fd;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:4px;pointer-events:none';bd_.textContent='3D: ожидание';m.getContainer().appendChild(bd_);
  rd=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true});rd.setPixelRatio(Math.min(2,window.devicePixelRatio||1));rd.setClearColor(0,0);
- rd.outputEncoding=T.sRGBEncoding;rd.toneMapping=T.ACESFilmicToneMapping;rd.toneMappingExposure=1.12;
+ rd.outputEncoding=T.sRGBEncoding;rd.toneMapping=T.ACESFilmicToneMapping;rd.toneMappingExposure=1.22;
  rd.shadowMap.enabled=true;rd.shadowMap.type=T.PCFSoftShadowMap;
- sc=new T.Scene();cam=new T.OrthographicCamera(-1,1,1,-1,1,9000);sc.add(new T.HemisphereLight(0xdfe8ff,0x4a4a40,1.05));var dl=new T.DirectionalLight(0xfff2d8,1.05);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);dl.shadow.bias=-0.0002;dl.shadow.normalBias=.04;dl.shadow.intensity=.55;sc.add(dl);sc.add(dl.target);
+ sc=new T.Scene();cam=new T.OrthographicCamera(-1,1,1,-1,1,9000);
+ sc.add(new T.HemisphereLight(0xd5e3f5,0x565046,0.95));
+ var dl=new T.DirectionalLight(0xffead0,1.35);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);dl.shadow.bias=-0.0002;dl.shadow.normalBias=.04;dl.shadow.intensity=0.62;sc.add(dl);sc.add(dl.target);
+ var fill=new T.DirectionalLight(0xaec6e0,0.42);fill.position.set(-8200,-4200,6800);sc.add(fill);
+ var rim=new T.DirectionalLight(0xffd9a0,0.34);rim.position.set(5400,4600,4200);sc.add(rim);
  m.on('zoomstart',function(){cv.style.display='none';});m.on('zoomend',chk);if(!cities.length)load();}
 function chk(){if(!M||!cv)return;var on=M.getZoom()>=7&&window.G&&G.player;cv.style.display=on?'block':'none';if(on&&!raf){t0=performance.now();raf=requestAnimationFrame(frame);}if(!on&&raf){cancelAnimationFrame(raf);raf=0;}}
 setInterval(function(){try{var m=window.map;if(!m||!window.L||!window.G||!G.player){if(M)detach();return;}
