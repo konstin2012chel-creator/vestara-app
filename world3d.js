@@ -57,6 +57,19 @@ function era(){var y=parseInt(String(window.G&&G.date||'').slice(0,4),10);if(!y)
 function cen(n){try{var c=getCountryCenter(n);return c&&isFinite(c[0])?c:null;}catch(e){return null;}}
 function col(n){try{return new T.Color(countryOwnColor(findCanonicalName(n))).getHex();}catch(e){return 0x888888;}}
 function wars(){try{return G.strategicSystems.world.wars||[];}catch(e){return[];}}
+/* Действительная армия игрока из дерева Генштаба (G.armyx): позиции держания
+   значений ll (иначе — центр страны игрока). Отдельная декорация «гарнизон». */
+function armyArms(){var out=[];try{
+  var w=window.G;if(!w||!w.player||!w.armyx||!Array.isArray(w.armyx.u))return out;
+  var ar=w.armyx,p=cen(w.player);if(!p)return out;
+  var pc;try{pc=col(w.player);}catch(e){pc=0x3a9bb8;}
+  ar.u.forEach(function(u){if(!u||u.l!==4)return;
+    var op=null;try{op=(ar.op||[]).find(function(o){if(!o)return false;var ids=o.as&&o.as.length?o.as:[o.a];return ids.indexOf(u.id)>=0;});}catch(e){}
+    var ll=null;
+    if(op){var tc=cen(op.t);if(tc){var f2=0.25+0.6*Math.max(0,Math.min(1,op.p||0));ll=[p[0]+(tc[0]-p[0])*f2,p[1]+(tc[1]-p[1])*f2];}}
+    if(!ll){var h=ar.hold&&ar.hold[u.id]&&ar.hold[u.id].ll;ll=h&&isFinite(h[0])&&isFinite(h[1])?[h[0],h[1]]:[p[0],p[1]];}
+    out.push({n:'gar.'+String(u.n||u.id),p:p.slice(),q:ll.slice(),f:ll.slice(),pc:pc,ec:pc,garrison:true,count:0});});
+ }catch(e){}return out;}
 function R(a,b){return a+Math.random()*(b-a);}
 
 /* ---------- владелец города (цвет крыш) ---------- */
@@ -272,10 +285,10 @@ function horseCart(g, o) {
 
 /* --- 16 street-моделей, по эпохам --- */
 var STREET_TYPES = {
-  1: ['touring1914', 'roadster1914', 'horseCarriage', 'horseCarriage', 'delivery1914'],
-  2: ['sedan1936', 'bus1936', 'lorry1936', 'coupe1936'],
-  3: ['jeep1945', 'militaryTruck1945', 'staffCar1945'],
-  4: ['sedan2024', 'suv2024', 'bus2024', 'van2024', 'delivery2024']
+  1: ['touring1914', 'roadster1914', 'horseCarriage', 'horseCarriage', 'delivery1914', 'bus1914'],
+  2: ['sedan1936', 'bus1936', 'lorry1936', 'coupe1936', 'pedicab1936'],
+  3: ['jeep1945', 'militaryTruck1945', 'staffCar1945', 'ambulance1945'],
+  4: ['sedan2024', 'suv2024', 'bus2024', 'van2024', 'delivery2024', 'ambulance2024']
 };
 function _streetTypes(era) { return STREET_TYPES[era] || STREET_TYPES[4]; }
 function _street(era, type, color) {
@@ -297,6 +310,33 @@ function _street(era, type, color) {
     case 'delivery1914':
       truckBase(g, { len: 2.7, wide: 1.06, color: c > 0x666666 ? _shade(c, .8) : c, cabLen: 0.85, cabH: 0.58, rearH: 0.66, cargoColor: 0x6a5236, wheelR: 0.32, wheelTh: 0.28 });
       blk(g, 0x3a2a1a, -0.15, 0, 1.06, 0.9, 0.78, 0.06); // брезент
+      break;
+    case 'bus1914':
+      /* открытый автобус 1914: большая открытая кабина для пассажиров */
+      carBase(g, { len: 3.2, wide: 1.08, color: c, open: true, cabinX: -0.15, cabinLen: 2.2, cabinH: 0.36, cabinZ: 0.62, cabinZ_base: 0.62, wheelR: 0.38, wheelTh: 0.26 });
+      blk(g, 0x6b4a2b, 1.15, 0, 0.92, 0.16, 0.88, 0.34); // столбы
+      blk(g, 0x6b4a2b, -0.45, 0, 0.92, 0.16, 0.88, 0.34); // столбы
+      blk(g, 0xe8dcc0, 0.02, 0, 1.28, 2.5, 0.94, 0.08); // крыша-чехол
+      blk(g, 0xffffff, 0.02, 0, 0.70, 2.9, 0.10, 0.05); // порог
+      for (var b1 = 0; b1 < 3; b1++) blk(g, 0x6b4a2b, 1.05 - b1 * 0.95, 0, 1.02, 0.12, 0.84, 0.28); // скамейки
+      blk(g, 0x3a322c, 1.35, 0, 0.55, 0.34, 0.72, 0.32); // моторный отсек
+      cylB(g, 0x2a2a2a, 1.62, 0, 0.44, 0.07, 0.95, 'y'); // проушины колёсной оси
+      break;
+    case 'pedicab1936':
+      /* рикша 1936: боковой велосипедный экипаж с велосипедистом */
+      blk(g, 0x2f2c28, 0, 0, 0.18, 2.3, 1.02, 0.30); // рама
+      blk(g, c, 0.58, 0, 0.58, 1.65, 1.02, 0.44); // боковое сидение
+      blk(g, 0x3a322c, 0.62, 0, 0.92, 0.85, 0.94, 0.18, 0, 0, 0); // сиденье крышка
+      sphB(g, 0xe8c39e, -0.98, 0, 1.24, 0.20, 1.0, 1.15, 1.0); // голова велосипедиста
+      cylB(g, 0x2a2a2a, -0.98, 0, 0.78, 0.11, 0.50, 'z'); // шея
+      blk(g, 0x3a322c, -0.98, 0, 0.98, 0.30, 0.24, 0.42); // торс
+      blk(g, 0x3a322c, -0.98, 0.20, 0.95, 0.12, 0.12, 0.38, 0, 0, .5); // рука лево
+      blk(g, 0x3a322c, -0.98, -0.20, 0.95, 0.12, 0.12, 0.38, 0, 0, -.5); // рука право
+      coneB(g, 0x2a2020, -0.98, 0, 1.54, 0.20, 0.30, 'z'); // шляпа
+      sphB(g, 0x5a4632, 0.30, 0.30, 0.80, 0.12); // колокол
+      wheelB(g, 0.32, 0.18, 1.02, 0.44, 0.32); wheelB(g, 0.32, 0.18, 1.02, -0.44, 0.32); // колёса сидения
+      wheelB(g, 0.26, 0.16, -0.70, 0, 0.26); // ведущее колесо велосипедиста
+      cylB(g, 0x2a2a2a, -0.70, 0, 0.55, 0.07, 0.62, 'z'); // подседельник
       break;
     case 'sedan1936':
       carBase(g, { len: 2.5, wide: 1.04, color: c, cabinX: -0.05, cabinLen: 1.42, cabinH: 0.48, cabinZ: 0.95, wheelR: 0.33, wheelTh: 0.26 });
@@ -323,6 +363,14 @@ function _street(era, type, color) {
       truckBase(g, { len: 2.75, wide: 1.14, color: c, cabLen: 0.78, cabH: 0.70, rearH: 0.86, rearColor: 0x5a5a3c, wheelR: 0.36, wheelTh: 0.32, wheelXs: [1.12, -0.78, -1.08] });
       blk(g, 0x4a4a38, -0.48, 0, 1.16, 1.10, 0.78, 0.48); // камуфлированная крыша
       break;
+    case 'ambulance1945':
+      /* полевая санитарная машина 1945: белый кузов, красный крест, капот */
+      truckBase(g, { len: 2.9, wide: 1.10, color: c, cabLen: 0.80, cabH: 0.62, rearH: 0.84, rearColor: 0xe4e0d4, wheelR: 0.34, wheelTh: 0.30, wheelXs: [1.12, -0.78] });
+      blk(g, 0xc23b2e, 0.55, 0, 1.44, 0.10, 0.66, 0.06); // крест горизонталь
+      blk(g, 0xc23b2e, 0.55, 0, 1.44, 0.36, 0.10, 0.06); // крест вертикаль
+      blk(g, 0xd4d0c8, -1.15, 0, 1.14, 0.38, 0.92, 0.05); // лампочка
+      cylB(g, 0x2e2c2a, 1.42, 0, 0.55, 0.06, 0.92, 'y'); // бампер
+      break;
     case 'staffCar1945':
       carBase(g, { len: 2.6, wide: 1.06, color: c, cabinX: -0.02, cabinLen: 1.56, cabinH: 0.52, cabinZ: 0.96, wheelR: 0.32, wheelTh: 0.26 });
       blk(g, 0xc8c0a8, -0.02, 0, 1.36, 1.20, 0.78, 0.09); // панель крыши
@@ -344,6 +392,17 @@ function _street(era, type, color) {
     case 'van2024':
       truckBase(g, { len: 2.5, wide: 1.12, color: c, cabLen: 0.62, cabH: 0.74, rearH: 0.92, rearColor: _shade(c, .90), wheelR: 0.34, wheelTh: 0.30, wheelXs: [1.02, -0.98] });
       blk(g, _glass(), 0.55, 0, 0.98, 0.38, 0.90, 0.58); // лобовое
+      break;
+    case 'ambulance2024':
+      /* современный реанимационный автомобиль 2024 */
+      truckBase(g, { len: 3.15, wide: 1.16, color: 0xe4e4e0, cabLen: 0.82, cabH: 0.78, rearH: 1.02, rearColor: 0xf0f0ec, wheelR: 0.36, wheelTh: 0.32, wheelXs: [1.24, -0.92] });
+      blk(g, 0x1c56c4, -0.35, 0, 1.52, 0.80, 0.22, 0.12); // световая балка
+      blk(g, 0xd42a2a, 0.58, 0, 1.42, 0.14, 0.48, 0.08); // крест горизонталь
+      blk(g, 0xd42a2a, 0.58, 0, 1.42, 0.44, 0.14, 0.08); // крест вертикаль
+      blk(g, 0x1c56c4, -0.35, 0.60, 0.92, 1.90, 0.10, 0.34); // боковая полоса
+      blk(g, 0x1c56c4, -0.35, -0.60, 0.92, 1.90, 0.10, 0.34); // боковая полоса
+      sphB(g, 0x1c56c4, 1.56, 0, 0.44, 0.10); // фара
+      blk(g, 0x2e2c2a, -1.52, 0, 1.35, 0.10, 0.72, 0.24); // бампер
       break;
     case 'delivery2024':
       truckBase(g, { len: 2.6, wide: 1.10, color: c, cabLen: 0.66, cabH: 0.68, rearH: 0.92, rearColor: 0xe4dcc8, wheelR: 0.36, wheelTh: 0.32, wheelXs: [1.06, -0.92] });
@@ -1016,7 +1075,7 @@ function mkCity(c,e,lod){var r=rg(hs(c.n)),tr=tier(c),Rr=[14,22,32,48][tr],B=new
  var coreS=new T.Mesh(new T.CircleGeometry(Rr*1.62,48),asphaltMat(Rr,e));
  coreS.userData.own=1;coreS.receiveShadow=true;coreS.position.set(0,0,.008);g.add(coreS);
  g.add(B.mesh());if(Bt.p.length)g.add(Bt.mesh(tmat()));
- var CC=[0xdd3333,0x3399cc,0xeeeeee,0x333333,0xeeaa44,0x33aa55],nc=hh?(e===1?5:e===4?18:11):(hi?5:3),cars=[],cr;
+ var CC=[0xdd3333,0x3399cc,0xeeeeee,0x333333,0xeeaa44,0x33aa55],nc=hh?(e===1?6:e===4?18:11):(hi?5:3),cars=[],cr;
  for(i=0;i<nc&&paths.length;i++){var ST_=_streetTypes(e);var _st=ST_[(i%ST_.length)];if(e!==1&&_st.indexOf('horseCarriage')===0)_st=ST_[0];cr=_street(e,_st,CC[i%6]);cr.u={s:(r()*2-1)*Rr*.9,v:(r()<.5?1:-1)*(3+r()*4),p:(r()*paths.length)|0,L:Rr*.9};
  var sh=new T.Mesh(new T.CircleGeometry(1.7,20),new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.32,depthWrite:false}));sh.position.set(0,0,.03);sh.renderOrder=1;cr.add(sh);g.add(cr);cars.push(cr);}
  g.userData.cars=cars;g.userData.paths=paths;g.userData.sty=sty;return g;}
@@ -1036,12 +1095,12 @@ function warPts(){var W=[],p=window.G&&G.player&&cen(G.player),pc=p?col(G.player
  wars().slice(0,4).forEach(function(n){var q=cen(n);if(p&&q)W.push({n:n,p:p,q:q,f:[(p[0]+q[0])/2,(p[1]+q[1])/2],pc:pc,ec:col(n)});});
  (G.mapMarkers||[]).forEach(function(m){if(m&&(m.type==='unit'||m.type==='battle')){var mp=markerPoint(m);var c=mp?[mp.lat,mp.lng]:cen(m.target);if(c&&p)W.push({n:'m'+m.target,p:p,q:c,f:c,pc:pc,ec:/^#[0-9a-f]{6}$/i.test(m.color||'')?new T.Color(m.color).getHex():0xcc3333,count:mp?mp.count:0});}});
  try{var _plans=(window.G&&G.gov&&G.gov.plans)||[];_plans.forEach(function(pl){if(!pl||!pl.geo||!(pl.geo.axes&&pl.geo.axes.length))return;var f=armyPosition(0,pl);if(!f||!p)return;W.push({n:'pl'+(pl.id||''),p:p,q:[f.lat,f.lng],f:[f.lat,f.lng],pc:pc,ec:pl.color?new T.Color(pl.color).getHex():0xcc3333,count:0});});}catch(e){}
- return W.slice(0,8);}
+ W=W.concat(armyArms());return W.slice(0,12);}
 function build(){var e=era();clear(PL);clear(TR);clear(WR);clear(DR);clear(ST);clear(FX);if(rails){sc.remove(rails);rails=null;}
- WP=warPts();var w=WP.length>0,i,civ=e===1?2:e===2?5:e===3?4:10;
+ WP=warPts();var _fronts=WP.filter(function(W){return !W.garrison;}),w=_fronts.length>0,i,civ=e===1?2:e===2?5:e===3?4:10;
  var pc=[0x6b7a8f,0x8a6a4a,0xb03a3a,0x3a6aa0];
  for(i=0;i<civ&&cities.length;i++){var g=mkPlane(e,e===4?'c':'a',e===1?pc[i%4]:e===4?0xf2f2f2:[0x9aa6b3,0xcfd5da,0x8f9a6a][i%3]),p={g:g,k:1,a:null,b:null,t:Math.random(),v:R(1.6,2.6),c:1};pick(p);addP(p);}
- if(w){var n=e===1?4:e===2?6:e===3?10:8;for(i=0;i<n;i++){var W=WP[i%WP.length],mine=i%2===0,cc=mine?W.pc:W.ec,k=e===3&&i%3===0?'b':'f';
+ if(w){var n=e===1?4:e===2?6:e===3?10:8;for(i=0;i<n;i++){var W=_fronts[i%_fronts.length],mine=i%2===0,cc=mine?W.pc:W.ec,k=e===3&&i%3===0?'b':'f';
    var q={g:mkPlane(e,k,e===4?(mine?0x4a5058:0x3a3f46):cc),k:1,a:mine?W.p:W.q,b:mine?W.q:W.p,t:Math.random(),v:R(2.2,3.4),W:W,mine:mine};addP(q);}}
  RT=[];var by={};cities.forEach(function(c){(by[c.cn]=by[c.cn]||[]).push(c);});
  Object.keys(by).forEach(function(k){var Lc=by[k];if(Lc.length<2)return;var a=Lc.filter(function(c){return c.cap;})[0]||Lc[0],o=Lc.filter(function(c){return c!==a;}).map(function(c){return[c,Math.hypot(c.lat-a.lat,c.lng-a.lng)];}).sort(function(p,q){return p[1]-q[1];}).filter(function(p){return p[1]>.3&&p[1]<25;});
@@ -1050,8 +1109,8 @@ function build(){var e=era();clear(PL);clear(TR);clear(WR);clear(DR);clear(ST);c
  var tot=0;RT.forEach(function(R){R.off=tot;tot+=R.pts.length-1;});
  RT.forEach(function(R){var cnt=R.len>5?2:1;for(var q=0;q<cnt;q++){var tg=mkTrain(e,ownCol(R.a));sc.add(tg);TR.push({g:tg,R:R,s:Math.random()*R.len,dir:q?-1:1,v:e===4?.05:.03});}});
  if(tot){var geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(new Float32Array(tot*6),3));rails=new T.LineSegments(geo,new T.LineBasicMaterial({color:0x2a2420}));rails.frustumCulled=false;sc.add(rails);}
- WP.forEach(function(W){var g=new T.Group(),r=rg(hs(W.n)),sd=[[W.pc,-1],[W.ec,1]],j;
-  sd.forEach(function(s){for(j=0;j<9;j++){var k=j<5?'inf':e===1?(j<7?'cav':'art'):(j<8?'tank':'art'),u=mkUnit(k,s[0],e);u.position.set(s[1]*(8+r()*9),(r()-.5)*22,0);u.rotation.z=s[1]>0?Math.PI:0;g.add(u);}});
+ WP.forEach(function(W){var g=new T.Group(),r=rg(hs(W.n)),sd=W.garrison?[[W.pc,-1]]:[[W.pc,-1],[W.ec,1]],j;
+  sd.forEach(function(s){for(j=0;j<9;j++){var k=j<5?'inf':e===1?(j<7?'cav':'art'):(e===4?(j<7?'tank':(j<8?'apc':'art')):(j<8?'tank':'art')),u=mkUnit(k,s[0],e);u.position.set(s[1]*(8+r()*9),(r()-.5)*22,0);u.rotation.z=s[1]>0?Math.PI:0;g.add(u);}});
   g.userData.fl=[];for(j=0;j<5;j++)g.userData.fl.push(sp(g,1.1,0xffaa33,(r()-.5)*16,(r()-.5)*20,2));
   sc.add(g);WR.push({g:g,W:W});
   if(e===4){for(j=0;j<2;j++){var q=mkQuad();sc.add(q);DR.push({g:q,W:W,ph:r()*6.28,w:R(.5,.9)});}}});}
@@ -1061,7 +1120,7 @@ function pick(p){var c=cities[(Math.random()*cities.length)|0],d=cities[(Math.ra
 /* ---------- кадр ---------- */
 function pt(la,ln){var p=M.latLngToContainerPoint([la,ln]);return[p.x,-p.y/COS];}
 function put(o,la,ln,k,z){var q=pt(la,ln);o.position.set(q[0],q[1],z||0);o.scale.setScalar(k);return q;}
-function strike(kind){var W=WP[(Math.random()*WP.length)|0];if(!W)return;var mine=Math.random()<.4,from=mine?W.p:W.q,to=mine?W.q:W.p,tg=cities.filter(function(c){return Math.hypot(c.lat-to[0],c.lng-to[1])<7;}),c=tg[(Math.random()*tg.length)|0],g=mkMis(kind);
+function strike(kind){var fl=WP.filter(function(W){return !W.garrison;});var W=fl[(Math.random()*fl.length)|0];if(!W)return;var mine=Math.random()<.4,from=mine?W.p:W.q,to=mine?W.q:W.p,tg=cities.filter(function(c){return Math.hypot(c.lat-to[0],c.lng-to[1])<7;}),c=tg[(Math.random()*tg.length)|0],g=mkMis(kind);
  sc.add(g);var tl=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:kind==='m'?0xffcc88:0xaaaaaa,transparent:true,opacity:.8}));tl.frustumCulled=false;sc.add(tl);
  ST.push({g:g,t:tl,a:[from[0]+R(-.5,.5),from[1]+R(-.5,.5)],b:c?[c.lat,c.lng]:[to[0]+R(-1,1),to[1]+R(-1,1)],u:0,dur:kind==='m'?6:11,H:kind==='m'?60:18,tr:[],kind:kind});}
 function boom(la,ln){var m=new T.Mesh(US,new T.MeshBasicMaterial({color:0xff8822,transparent:true,opacity:.95}));sc.add(m);FX.push({g:m,la:la,ln:ln,u:0});}
@@ -1121,7 +1180,8 @@ function attach(m){M=m;cv=document.createElement('canvas');cv.style.cssText='pos
 function chk(){if(!M||!cv)return;var on=M.getZoom()>=7&&window.G&&G.player;cv.style.display=on?'block':'none';if(on&&!raf){t0=performance.now();raf=requestAnimationFrame(frame);}if(!on&&raf){cancelAnimationFrame(raf);raf=0;}}
 setInterval(function(){try{var m=window.map;if(!m||!window.L||!window.G||!G.player){if(M)detach();return;}
  if(m!==M){if(M)detach();attach(m);}chk();if(bd_&&bd_.style.color!=='rgb(255, 128, 128)')bd_.textContent='3D: зум '+M.getZoom()+(M.getZoom()<7?' (приблизьте до 7)':' · городов '+cities.length);
- var s=era()+'|'+G.player+'|'+wars().join(',')+'|'+(G.mapMarkers||[]).filter(function(x){return x&&(x.type==='unit'||x.type==='battle');}).length;
+ var _ac=0,_ap='';try{var _gx=(window.G&&G.armyx)||null;if(_gx&&_gx.u){_gx.u.forEach(function(u){if(!u||u.l!==4)return;_ac++;var _op=(_gx.op||[]).find(function(o){if(!o)return false;var _ids=o.as&&o.as.length?o.as:[o.a];return _ids.indexOf(u.id)>=0;});var h=_gx.hold&&_gx.hold[u.id]&&_gx.hold[u.id].ll;_ap+='|'+(_op?('op:'+(_op.p||0).toFixed(2)):(h&&isFinite(h[0])&&isFinite(h[1])?(h[0].toFixed(2)+','+h[1].toFixed(2)):'home'));});}}catch(e){}
+ var s=era()+'|'+G.player+'|'+wars().join(',')+'|'+(G.mapMarkers||[]).filter(function(x){return x&&(x.type==='unit'||x.type==='battle');}).length+'|'+_ac+':'+_ap;
  if(s!==sig&&cities.length){sig=s;build();}}catch(e){bad(e);}},700);
-window.VESTARA3D={_mk:mkCity,_route:mkRoute,_sty:styleOf,rebuild:function(){sig='';},_unit:function(k,c,e){return unitModel(k,c,e);},_plane:function(e,kind,c){return planeModel(e,kind,c);},_formation:function(pc,e,count,meta){return _formation(pc,e,count,meta);},_unitMarker:function(m,e){return _unitMarker(m,e);},_battleGroup:function(m,e){return _battleGroup(m,e);},_streetTypes:function(era){return _streetTypes(era);},_street:function(era,type,c){return _street(era,type,c);},_train:function(era,c,variant){return trainModel(era,c,variant);},markerPoint:function(m){return markerPoint(m);},armyPosition:function(i,a){return armyPosition(i,a);}};
+window.VESTARA3D={_mk:mkCity,_route:mkRoute,_sty:styleOf,rebuild:function(){sig='';},_unit:function(k,c,e){return unitModel(k,c,e);},_plane:function(e,kind,c){return planeModel(e,kind,c);},_formation:function(pc,e,count,meta){return _formation(pc,e,count,meta);},_unitMarker:function(m,e){return _unitMarker(m,e);},_battleGroup:function(m,e){return _battleGroup(m,e);},_streetTypes:function(era){return _streetTypes(era);},_street:function(era,type,c){return _street(era,type,c);},_train:function(era,c,variant){return trainModel(era,c,variant);},markerPoint:function(m){return markerPoint(m);},armyPosition:function(i,a){return armyPosition(i,a);},_armies:function(){return armyArms();},_warPts:function(){return warPts();}};
 })();
