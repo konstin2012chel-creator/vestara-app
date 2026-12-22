@@ -1010,10 +1010,10 @@ function mkCity(c,e,lod){var r=rg(hs(c.n)),tr=tier(c),Rr=[14,22,32,48][tr],B=new
  if(tr>=2&&kind!=='tv'&&kind!=='eiffel')B.disc(0,0,6,.22,B.k(0xcfc6b2,.04),10);
  if(sty==='paris'&&sp.length){var ap=pol(sp[0],7),pc=Math.cos(sp[0]+1.5708)*1.8,ps=Math.sin(sp[0]+1.5708)*1.8,st0=B.k(0xd8cfb8,.04);B.box(ap[0]+pc,ap[1]+ps,.2,1.6,1.6,4.2,sp[0],st0,.5);B.box(ap[0]-pc,ap[1]-ps,.2,1.6,1.6,4.2,sp[0],st0,.5);B.box(ap[0],ap[1],4.4,1.8,5.2,1.2,sp[0],st0,.5);}
  var g=new T.Group();
- var gmatS=new T.Mesh(new T.CircleGeometry(Rr*2.28,48),gmat(e));gmatS.userData.own=1;gmatS.position.set(0,0,-0.06);gmatS.renderOrder=-2;g.add(gmatS);
- var baseS=new T.Mesh(new T.PlaneGeometry(Rr*3.9,Rr*3.9),groundMat(Rr,e));
+ var gmatS=new T.Mesh(new T.CircleGeometry(Rr*2.62,56),gmat(e));gmatS.userData.own=1;gmatS.position.set(0,0,-0.06);gmatS.renderOrder=-2;g.add(gmatS);
+ var baseS=new T.Mesh(new T.CircleGeometry(Rr*2.28,56),groundMat(Rr,e));
  baseS.userData.own=1;baseS.receiveShadow=true;baseS.position.set(0,0,0);g.add(baseS);
- var coreS=new T.Mesh(new T.PlaneGeometry(Rr*2.75,Rr*2.75),asphaltMat(Rr,e));
+ var coreS=new T.Mesh(new T.CircleGeometry(Rr*1.62,48),asphaltMat(Rr,e));
  coreS.userData.own=1;coreS.receiveShadow=true;coreS.position.set(0,0,.008);g.add(coreS);
  g.add(B.mesh());if(Bt.p.length)g.add(Bt.mesh(tmat()));
  var CC=[0xdd3333,0x3399cc,0xeeeeee,0x333333,0xeeaa44,0x33aa55],nc=hh?(e===1?5:e===4?18:11):(hi?5:3),cars=[],cr;
