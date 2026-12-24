@@ -9,7 +9,10 @@
   'use strict';
 
   // Версии зафиксированы. Не используйте «latest» и не меняйте без проверки на npm.
-  var WEBLLM_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.78';
+  // ВАЖНО: 0.2.78 не содержит моделей Qwen3 — выбранная по умолчанию модель в ней
+  // отсутствует и падает у всех с WebGPU. 0.2.89 содержит все Qwen3 из MODEL_INFO
+  // (проверено: model_list 173 модели, Qwen3-4B/8B/1.7B/0.6B на месте).
+  var WEBLLM_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.89';
   var TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0/+esm';
 
   var STORAGE_KEY = 'vestara_local_ai_model';
@@ -59,6 +62,24 @@
 
   function hasWebGpu() { return !!(global.navigator && global.navigator.gpu); }
 
+  // Настоящий доступный адаптер, а не просто наличие navigator.gpu.
+  // Без этой проверки ONNX пытается работать на неисправном WebGPU и РОНИВАЕТ ВКЛАДКУ
+  // (виртуальные машины, заблокированный/программный GPU, часть ноутбуков) — это
+  // воспроизводилось: страница падала на 98% загрузки модели.
+  var adapterPromise = null;
+  function gpuAdapter() {
+    if (!hasWebGpu()) return Promise.resolve(null);
+    if (!adapterPromise) {
+      adapterPromise = global.navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })
+        .catch(function () { return null; })
+        .then(function (a) {
+          if (a) return a;
+          return global.navigator.gpu.requestAdapter().catch(function () { return null; });
+        });
+    }
+    return adapterPromise;
+  }
+
   function isMobile() {
     var nav = global.navigator || {};
     if (nav.userAgentData && typeof nav.userAgentData.mobile === 'boolean') return nav.userAgentData.mobile;
@@ -74,6 +95,7 @@
   // Журнал загрузок: если вкладка упала во время загрузки, при следующем открытии это видно
   var LOADING_KEY = 'vestara_local_ai_loading';
   var CRASHED_KEY = 'vestara_local_ai_crashed';
+  var CRASH_COUNT_KEY = 'vestara_local_ai_crash_count';
   function setLoadingFlag(id) { try { localStorage.setItem(LOADING_KEY, id); } catch (e) { /* необязательно */ } }
   function clearLoadingFlag() { try { localStorage.removeItem(LOADING_KEY); } catch (e) { /* необязательно */ } }
   function crashedList() {
@@ -82,6 +104,14 @@
   function markCrashed(id) {
     var list = crashedList();
     if (list.indexOf(id) < 0) list.push(id);
+    try { localStorage.setItem(CRASHED_KEY, JSON.stringify(list)); } catch (e) { /* необязательно */ }
+  }
+  // Снимает «аварийную» пометку: после явного восстановления/выбора модель получает второй шанс.
+  function clearCrashed(id) {
+    var list = crashedList();
+    var at = list.indexOf(id);
+    if (at < 0) return;
+    list.splice(at, 1);
     try { localStorage.setItem(CRASHED_KEY, JSON.stringify(list)); } catch (e) { /* необязательно */ }
   }
 
@@ -94,6 +124,7 @@
   var libPromises = {};
   var statusText = 'Модель ещё не загружена. Загрузка начнётся при первом запросе к ИИ.';
   var state = 'idle';
+  var tooWeak = false;   // вкладка уже падала дважды — без ручного выбора больше не грузим
 
   try {
     var saved = localStorage.getItem(STORAGE_KEY);
@@ -106,11 +137,21 @@
     if (interrupted) {
       localStorage.removeItem('vestara_local_ai_loading');
       markCrashed(interrupted);
-      crashNotice = 'Прошлая загрузка «' + (MODEL_INFO[interrupted] ? MODEL_INFO[interrupted].title : interrupted) +
-        '» не завершилась: вкладка закрылась, скорее всего из-за памяти. Выбрана более лёгкая модель.';
-      selectedModel = CPU_ORDER.indexOf(interrupted) >= 0 && interrupted !== 'SmolLM2-360M-Instruct-CPU'
-        ? 'SmolLM2-360M-Instruct-CPU' : CPU_MODEL;
-      localStorage.setItem('vestara_local_ai_model', selectedModel);
+      var crashCount = parseInt(localStorage.getItem(CRASH_COUNT_KEY) || '0', 10) + 1;
+      try { localStorage.setItem(CRASH_COUNT_KEY, String(crashCount)); } catch (e2) { /* необязательно */ }
+      if (crashCount >= 2) {
+        // Вкладка уже падала дважды подряд — вероятно, устройству не хватает памяти.
+        // Без ручного выбора больше ничего не грузим, иначе падения зациклятся.
+        tooWeak = true;
+        crashNotice = 'Локальный ИИ не запускается: вкладка дважды падала из-за нехватки памяти. ' +
+          'Выберите более лёгкую модель в настройках или подключите внешний API.';
+      } else {
+        crashNotice = 'Прошлая загрузка «' + (MODEL_INFO[interrupted] ? MODEL_INFO[interrupted].title : interrupted) +
+          '» не завершилась: вкладка закрылась, скорее всего из-за памяти. Выбрана более лёгкая модель.';
+        selectedModel = CPU_ORDER.indexOf(interrupted) >= 0 && interrupted !== 'SmolLM2-360M-Instruct-CPU'
+          ? 'SmolLM2-360M-Instruct-CPU' : CPU_MODEL;
+        localStorage.setItem('vestara_local_ai_model', selectedModel);
+      }
     }
   } catch (e) { /* хранилище недоступно */ }
   if (crashNotice) statusText = crashNotice;
@@ -167,6 +208,9 @@
   function setModel(modelId) {
     if (!MODEL_INFO[modelId]) throw new Error('Выбрана неизвестная локальная модель.');
     selectedModel = modelId;
+    clearCrashed(modelId);   // явный выбор пользователя даёт модели второй шанс
+    tooWeak = false;
+    try { localStorage.removeItem(CRASH_COUNT_KEY); } catch (e) { /* необязательно */ }
     try { localStorage.setItem(STORAGE_KEY, modelId); } catch (e) { /* необязательная настройка */ }
     if (loadedModel && loadedModel !== selectedModel) {
       setStatus('Выбрана ' + MODEL_INFO[selectedModel].title + '. Она будет загружена при следующем запросе.', 'idle');
@@ -179,10 +223,20 @@
   /* ---------- загрузка библиотек ---------- */
   function importLib(url, label) {
     if (libPromises[url]) return libPromises[url];
-    libPromises[url] = import(url).catch(function (err) {
-      delete libPromises[url];
-      throw friendly('Не удалось загрузить ' + label + ' с CDN. Проверьте интернет и обновите страницу. ' + errorMessage(err), err);
-    });
+    libPromises[url] = (async function () {
+      try {
+        return await import(url);
+      } catch (first) {
+        // Одна повторная попытка: сбой CDN/сети не должен ломать весь локальный ИИ.
+        await new Promise(function (r) { setTimeout(r, 1500); });
+        try {
+          return await import(url);
+        } catch (err) {
+          delete libPromises[url];
+          throw friendly('Не удалось загрузить ' + label + ' с CDN. Проверьте интернет и обновите страницу. ' + errorMessage(err), err);
+        }
+      }
+    })();
     return libPromises[url];
   }
 
@@ -193,8 +247,7 @@
 
   async function openWebLlmModel(modelId, onProgress) {
     if (!hasWebGpu()) throw friendly('В этом браузере нет WebGPU, поэтому видеокарта не используется. Выберите модель «работает без видеокарты».');
-    var adapter = await global.navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ||
-      await global.navigator.gpu.requestAdapter();
+    var adapter = await gpuAdapter();
     if (!adapter) throw friendly('WebGPU не нашёл совместимый графический ускоритель на этом устройстве.');
 
     var lib = await importLib(WEBLLM_URL, 'движок WebLLM');
@@ -215,7 +268,7 @@
     return {
       id: modelId,
       chat: async function (messages) {
-        var res = await inst.chat.completions.create({ messages: messages, temperature: 0.35, top_p: 0.85, max_tokens: 2048, stream: false });
+        var res = await inst.chat.completions.create({ messages: messages, temperature: 0.35, top_p: 0.85, max_tokens: 4096, stream: false });
         return res && res.choices && res.choices[0] && res.choices[0].message ? res.choices[0].message.content : '';
       },
       unload: async function () { if (typeof inst.unload === 'function') await inst.unload().catch(noop); },
@@ -235,16 +288,22 @@
 
     var tokenizer = await tf.AutoTokenizer.from_pretrained(info.repo, { progress_callback: progress });
 
-    // Сначала пробуем видеокарту через WebGPU, если не вышло — процессор (WASM).
+    // Всегда WASM/процессор. Раньше здесь была попытка WebGPU, когда «navigator.gpu есть»:
+    // на устройствах без настоящего ускорителя сессия ONNX роняла вкладку (воспроизводилось).
     var model = null;
-    var attempts = hasWebGpu() ? [['webgpu', 'q4f16'], ['wasm', 'q4']] : [['wasm', 'q4']];
     var lastError = null;
-    for (var i = 0; i < attempts.length && !model; i++) {
-      try {
-        model = await tf.AutoModelForCausalLM.from_pretrained(info.repo, {
-          device: attempts[i][0], dtype: attempts[i][1], progress_callback: progress
-        });
-      } catch (err) { lastError = err; }
+    var loadArgs = { device: 'wasm', dtype: 'q4', progress_callback: progress };
+    try {
+      model = await tf.AutoModelForCausalLM.from_pretrained(info.repo, loadArgs);
+    } catch (err) {
+      lastError = err;
+      // Если у хранилища браузера закончилось место (quota) — пробуем без кэша на диске.
+      if (/quota|exceeded/i.test(errorMessage(err)) && tf.env) {
+        try {
+          tf.env.useBrowserCache = false;
+          model = await tf.AutoModelForCausalLM.from_pretrained(info.repo, loadArgs);
+        } catch (err2) { lastError = err2; }
+      }
     }
     if (!model) throw friendly('Не удалось загрузить модель на процессоре: ' + errorMessage(lastError), lastError);
 
@@ -300,16 +359,25 @@
   function load() {
     if (isLoaded()) return Promise.resolve(engine);
     if (enginePromise) return enginePromise;
+    if (tooWeak) {
+      var weakErr = friendly(crashNotice || 'Локальный ИИ отключён после повторных падений. Выберите модель вручную в настройках.');
+      setStatus(weakErr.message, 'error');
+      return Promise.reject(weakErr);
+    }
 
     enginePromise = (async function () {
       var wanted = selectedModel;
       var candidates = candidatesFor(wanted);
       var lastError = null;
+      var skipped = [];
 
       for (var i = 0; i < candidates.length; i++) {
         var id = candidates[i];
-        if (caps && assess(id).level === 'not') {
+        // Выбранную пользователем модель пробуем ВСЕГДА (точную причину скажет сам движок).
+        // Пропускаем только запасные, чтобы не тратить время на заведомо неподходящие.
+        if (i > 0 && caps && assess(id).level === 'not') {
           lastError = friendly(assess(id).text);
+          skipped.push(MODEL_INFO[id].title + ' — ' + assess(id).text);
           continue;
         }
         try {
@@ -321,6 +389,8 @@
           loadedModel = id;
           markInstalled(id, true);
           clearLoadingFlag();
+          tooWeak = false;
+          try { localStorage.removeItem(CRASH_COUNT_KEY); } catch (e2) { /* необязательно */ }
           refreshModelList();
           if (id !== wanted) {
             setStatus('Выбранная модель недоступна на этом устройстве. Работает: ' + MODEL_INFO[id].title + '.', 'ready');
@@ -334,7 +404,8 @@
           setStatus('Не получилось с моделью «' + MODEL_INFO[id].title + '», пробую следующую…', 'loading');
         }
       }
-      throw friendly('Ни одна локальная модель не запустилась на этом устройстве. ' + errorMessage(lastError), lastError);
+      var why = skipped.length ? ' Причины: ' + skipped.join('; ') + '.' : '';
+      throw friendly('Ни одна локальная модель не запустилась на этом устройстве.' + why + ' ' + errorMessage(lastError), lastError);
     })().catch(function (err) {
       enginePromise = null;
       var friendlyErr = err && err.vestaraFriendly ? err : friendly(errorMessage(err), err);
@@ -357,6 +428,12 @@
       setStatus('Локальная модель обрабатывает запрос…', 'loading');
       try {
         var content = stripThinking(await active.chat(messages));
+        if (!content) {
+          // Qwen3 может «думать» до упора в лимит токенов — просим ответить сразу, без рассуждений.
+          content = stripThinking(await active.chat(messages.concat([{
+            role: 'user', content: 'Хватит рассуждать. Ответь сразу, коротко и по делу, только итог.'
+          }])));
+        }
         if (!content) throw friendly('Локальная модель вернула пустой ответ. Попробуйте ещё раз.');
         setStatus('Модель готова к работе: ' + MODEL_INFO[loadedModel].title + '.', 'ready');
         return content;
@@ -409,6 +486,9 @@
     repairPromise = enqueue(async function () {
       setStatus('Шаг 1 из 3: останавливаю локальную модель…', 'loading');
       var current = engine;
+      clearCrashed(modelToRepair);
+      tooWeak = false;
+      try { localStorage.removeItem(CRASH_COUNT_KEY); } catch (e2) { /* необязательно */ }
       await unloadCurrent();
       enginePromise = null;
 
@@ -513,9 +593,13 @@
   function bestModelFor() {
     var order = GPU_ORDER.concat(CPU_ORDER);
     var ids = order.filter(function (id) { return MODEL_INFO[id] && MODEL_INFO[id].backend; });
-    var recommended = ids.filter(function (id) { return assess(id).level === 'recommended'; });
+    // Автовыбор не ставит модели тяжелее ~3,5 ГБ (Qwen3-8B): на средних ПК это OOM
+    // и падения вкладки. 8B можно выбрать вручную в настройках.
+    var safe = ids.filter(function (id) { return !VRAM_MB[id] || VRAM_MB[id] <= 3500; });
+    if (!safe.length) safe = ids;
+    var recommended = safe.filter(function (id) { return assess(id).level === 'recommended'; });
     if (recommended.length) return recommended[0];
-    var maybe = ids.filter(function (id) { return assess(id).level === 'maybe'; });
+    var maybe = safe.filter(function (id) { return assess(id).level === 'maybe'; });
     return maybe.length ? maybe[0] : CPU_MODEL;
   }
 
