@@ -4,6 +4,7 @@
   "description": "VESTARA — Grand Strategy & Alternate History",
   "private": true,
   "main": "electron/main.cjs",
+  "desktopName": "com.vestara.strategy",
   "scripts": {
     "start": "electron .",
     "build:win": "electron-builder --win nsis --publish never",
@@ -69,7 +70,7 @@
       "category": "Game",
       "artifactName": "vestara-linux.${ext}",
       "maintainer": "VESTARA Team",
-      "desktopName": "VESTARA"
+      "syncDesktopName": true
     },
     "deb": {
       "depends": [
