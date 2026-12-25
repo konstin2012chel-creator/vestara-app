@@ -6,8 +6,8 @@
   "main": "electron/main.cjs",
   "scripts": {
     "start": "electron .",
-    "build:win": "electron-builder --win nsis",
-    "build:linux": "electron-builder --linux AppImage deb"
+    "build:win": "electron-builder --win nsis --publish never",
+    "build:linux": "electron-builder --linux AppImage deb --publish never"
   },
   "devDependencies": {
     "@capacitor/android": "^7.4.3",
