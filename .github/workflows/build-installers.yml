@@ -2,6 +2,12 @@ name: Build VESTARA installers
 
 on:
   workflow_dispatch:
+    inputs:
+      enable_ios:
+        description: Build signed iOS IPA (requires Apple signing secrets)
+        required: false
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
   push:
@@ -80,7 +86,7 @@ jobs:
 
   ios:
     # Runs only after Apple signing secrets are configured in repository settings.
-    if: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' && secrets.IOS_CERTIFICATE_PASSWORD != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' && secrets.IOS_TEAM_ID != '' }}
+    if: ${{ inputs.enable_ios == true }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
