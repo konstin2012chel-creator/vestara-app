@@ -1,6 +1,7 @@
 name: Build VESTARA installers
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
   push:
@@ -20,7 +21,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      - run: npm run build:win
+      - run: npx electron-builder --win nsis --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: vestara-windows
@@ -35,7 +36,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      - run: npm run build:linux
+      - run: npx electron-builder --linux AppImage deb --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: vestara-linux
