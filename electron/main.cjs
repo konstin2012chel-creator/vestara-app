@@ -3,10 +3,10 @@ const path = require('node:path');
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 900,
-    minHeight: 600,
+    width: 1280,
+    height: 800,
+    minWidth: 360,
+    minHeight: 540,
     backgroundColor: '#0f0f14',
     autoHideMenuBar: true,
     webPreferences: {
