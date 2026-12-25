@@ -68,7 +68,8 @@
       ],
       "category": "Game",
       "artifactName": "vestara-linux.${ext}",
-      "maintainer": "VESTARA Team"
+      "maintainer": "VESTARA Team",
+      "desktopName": "VESTARA"
     },
     "deb": {
       "depends": [
@@ -86,5 +87,6 @@
         "libasound2"
       ]
     }
-  }
+  },
+  "author": "VESTARA Team"
 }
