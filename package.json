@@ -23,9 +23,15 @@
       "output": "dist"
     },
     "files": [
-      "index.html",
-      "electron/**/*",
-      "package.json"
+      "**/*",
+      "!**/node_modules/*",
+      "!**/.git/*",
+      "!**/android/*",
+      "!**/ios/*",
+      "!**/www/*",
+      "!**/dist/*",
+      "!**/*.test.js",
+      "!**/*.md"
     ],
     "asar": true,
     "win": {
@@ -61,7 +67,8 @@
         }
       ],
       "category": "Game",
-      "artifactName": "vestara-linux.${ext}"
+      "artifactName": "vestara-linux.${ext}",
+      "maintainer": "VESTARA Team"
     },
     "deb": {
       "depends": [
