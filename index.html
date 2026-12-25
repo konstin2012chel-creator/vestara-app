@@ -84,6 +84,9 @@
   font-weight:normal
 }
  .leaflet-container {
+  touch-action:none; /* Route pinch gestures to Leaflet in mobile WebViews. */
+  -webkit-user-select:none;
+  user-select:none;
   font-family:var(--sans);
    background:radial-gradient(ellipse at 50% 42%,#1b3a5c 0%,#12294a 45%,#0a1730 100%) !important
 }
@@ -9166,7 +9169,10 @@ function initMap(geojson){
   occupyLayer = null;
   map = L.map('map', { center:[25,15], zoom:2, minZoom:1.5, maxZoom:12,
     zoomControl:true, attributionControl:false,
-    markerZoomAnimation:false, wheelDebounceTime:25, wheelPxPerZoomLevel:100 });
+    // Explicit cross-platform controls: mouse wheel/trackpad, double-click and touch pinch.
+    scrollWheelZoom:true, touchZoom:true, doubleClickZoom:true, keyboard:true,
+    zoomSnap:0.25, zoomDelta:0.5, wheelDebounceTime:40, wheelPxPerZoomLevel:80,
+    markerZoomAnimation:false, tapTolerance:18, bounceAtZoomLimits:false });
   try { paxPerf(map); } catch(e){}
 
   // океан — градиент из CSS; координатная сетка вместо спутниковых тайлов (работает и офлайн)
