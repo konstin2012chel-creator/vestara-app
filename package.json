@@ -25,40 +25,86 @@
   "build": {
     "appId": "com.vestara.strategy",
     "productName": "VESTARA",
-    "directories": { "output": "dist" },
+    "directories": {
+      "output": "dist"
+    },
     "files": [
-      "**/*", "!**/node_modules/*", "!**/.git/*", "!**/android/*",
-      "!**/ios/*", "!**/www/*", "!**/dist/*", "!**/*.test.js", "!**/*.md"
+      "**/*",
+      "!**/node_modules/*",
+      "!**/.git/*",
+      "!**/android/*",
+      "!**/ios/*",
+      "!**/www/*",
+      "!**/dist/*",
+      "!**/*.test.js",
+      "!**/*.md"
     ],
     "asar": true,
     "win": {
       "icon": "build/icon.ico",
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "vestara-setup.${ext}"
     },
     "mac": {
       "icon": "build/icon.icns",
-      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
       "artifactName": "vestara-mac.${ext}"
     },
     "nsis": {
-      "oneClick": false, "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true, "createStartMenuShortcut": true
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     },
     "linux": {
       "icon": "build/icons",
       "target": [
-        { "target": "AppImage", "arch": ["x64"] },
-        { "target": "deb", "arch": ["x64"] }
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
-      "category": "Game", "artifactName": "vestara-linux.${ext}",
-      "maintainer": "VESTARA Team", "synchDesktopName": true
+      "category": "Game",
+      "artifactName": "vestara-linux.${ext}",
+      "maintainer": "VESTARA Team"
     },
     "deb": {
       "depends": [
-        "libnss3", "libatk1.0-0", "libatk-bridge2.0-0", "libcups2",
-        "libxkbcommon0", "libx11-xcb1", "libxcomposite1", "libxdamage1",
-        "libxfixes3", "libxrandr2", "libgbm1", "libasound2"
+        "libnss3",
+        "libatk1.0-0",
+        "libatk-bridge2.0-0",
+        "libcups2",
+        "libxkbcommon0",
+        "libx11-xcb1",
+        "libxcomposite1",
+        "libxdamage1",
+        "libxfixes3",
+        "libxrandr2",
+        "libgbm1",
+        "libasound2"
       ]
     }
   },
