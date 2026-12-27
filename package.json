@@ -7,15 +7,20 @@
   "desktopName": "com.vestara.strategy",
   "scripts": {
     "start": "electron .",
-    "build:win": "electron-builder --win nsis --publish never",
-    "build:linux": "electron-builder --linux AppImage deb --publish never"
+    "icons:generate": "node scripts/generate-icons.cjs",
+    "build:win": "npm run icons:generate && electron-builder --win nsis --publish never",
+    "build:linux": "npm run icons:generate && electron-builder --linux AppImage deb --publish never",
+    "build:mac": "npm run icons:generate && electron-builder --mac dmg --publish never"
   },
   "devDependencies": {
     "@capacitor/android": "^7.4.3",
     "@capacitor/cli": "^7.4.3",
     "@capacitor/core": "^7.4.3",
+    "@capacitor/assets": "^3.0.5",
     "electron": "^39.2.7",
-    "electron-builder": "^26.0.12"
+    "electron-builder": "^26.0.12",
+    "sharp": "^0.34.5",
+    "png-to-ico": "^2.1.8"
   },
   "build": {
     "appId": "com.vestara.strategy",
@@ -36,6 +41,7 @@
     ],
     "asar": true,
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -46,6 +52,19 @@
       ],
       "artifactName": "vestara-setup.${ext}"
     },
+    "mac": {
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "artifactName": "vestara-mac.${ext}"
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
@@ -53,6 +72,7 @@
       "createStartMenuShortcut": true
     },
     "linux": {
+      "icon": "build/icons",
       "target": [
         {
           "target": "AppImage",
@@ -69,8 +89,7 @@
       ],
       "category": "Game",
       "artifactName": "vestara-linux.${ext}",
-      "maintainer": "VESTARA Team",
-      "syncDesktopName": true
+      "maintainer": "VESTARA Team"
     },
     "deb": {
       "depends": [
