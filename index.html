@@ -8482,7 +8482,7 @@ function repairJson(src){
           i += 2; continue;
         }
         if (src[i] === '"') buf += '\\"';
-        else if (src[i] === '\n') buf += '\\n';
+        else if (src[i] === '\n') buf += '\n';
         else if (src[i] === '\r') { /* пропуск */ }
         else if (src[i] === '\t') buf += '\\t';
         else buf += src[i];
@@ -9367,7 +9367,7 @@ async function askAdvisor(question){
   else addAdvisorMsg('user', '(запрос совета)');
   var history = (G.advisor.messages || []).slice(-10).map(function(m){
     return (m.role === 'advisor' ? 'Советник: ' : 'Правитель: ') + String(m.text || '').slice(0, 1200);
-  }).join('\\n');
+  }).join('\n');
   var prompt = 'Ты — опытный государственный советник и аналитик уровня качественной grand-strategy narrative AI. ' +
     'Веди содержательный диалог в стиле исторической стратегии: учитывай интересы держав, эпоху, ресурсы, последствия решений и характер правителя. ' +
     'ОБЯЗАТЕЛЬНЫЕ ПРАВИЛА: отвечай именно на смысл последнего сообщения правителя; никогда не копируй, не цитируй и не перефразируй его вопрос вместо ответа. ' +
@@ -9384,10 +9384,10 @@ async function askAdvisor(question){
     document.getElementById('loading').classList.add('show');
     try {
       var r = await fetchAIResponse(prompt);
-      var normalizedQuestion = String(question || '').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
-      var normalizedAnswer = String(r || '').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
-      var qWords = normalizedQuestion.split(/\\s+/).filter(function(w){ return w.length > 2; });
-      var aWords = normalizedAnswer.split(/\\s+/).filter(function(w){ return w.length > 2; });
+      var normalizedQuestion = String(question || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      var normalizedAnswer = String(r || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      var qWords = normalizedQuestion.split(/\s+/).filter(function(w){ return w.length > 2; });
+      var aWords = normalizedAnswer.split(/\s+/).filter(function(w){ return w.length > 2; });
       var overlap = qWords.length ? qWords.filter(function(w){ return aWords.indexOf(w) !== -1; }).length / qWords.length : 0;
       if (!String(r || '').trim() || (normalizedQuestion && (normalizedAnswer === normalizedQuestion || (qWords.length >= 3 && overlap > 0.82)))) {
         r = await fetchAIResponse(prompt + '\\n\\nКРИТИЧЕСКОЕ ИСПРАВЛЕНИЕ: предыдущий ответ повторил вопрос и не ответил. Не повторяй вопрос. Дай прямой ответ по существу, с фактами, аргументами и практическим выводом. Если вопрос о статусе страны, объясни de facto и de jure отдельно.');
