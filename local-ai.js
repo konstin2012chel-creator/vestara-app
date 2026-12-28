@@ -25,6 +25,9 @@
     'Qwen2.5-3B-Instruct-q4f16_1-MLC': { backend: 'webllm', tier: 'pc', title: 'Qwen2.5 3B — хороший русский', memory: 'около 2,4 ГБ видеопамяти' },
     'Qwen3-1.7B-q4f16_1-MLC': { backend: 'webllm', tier: 'mid', title: 'Qwen3 1.7B — для средних устройств', memory: 'около 2,0 ГБ видеопамяти' },
     'Qwen3-0.6B-q4f16_1-MLC': { backend: 'webllm', tier: 'light', title: 'Qwen3 0.6B — лёгкая', memory: 'около 1,4 ГБ видеопамяти' },
+    'Llama-3.2-1B-Instruct-q4f16_1-MLC': { backend: 'webllm', tier: 'light', title: 'Llama 3.2 1B — компактная альтернативная модель', memory: 'около 0,9 ГБ видеопамяти' },
+    'gemma-2-2b-it-q4f16_1-MLC': { backend: 'webllm', tier: 'mid', title: 'Gemma 2 2B — модель Google с открытыми весами', memory: 'около 1,9 ГБ видеопамяти' },
+    'DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC': { backend: 'webllm', tier: 'pc', title: 'DeepSeek R1 Distill 7B — рассуждения, мощный ПК', memory: 'около 5,0 ГБ видеопамяти' },
     'SmolLM2-360M-Instruct-q4f16_1-MLC': { backend: 'webllm', tier: 'light', title: 'SmolLM2 360M — самая лёгкая, слабее в русском', memory: 'около 0,4 ГБ видеопамяти' },
     'Qwen3-0.6B-ONNX-CPU': {
       backend: 'transformers', repo: 'onnx-community/Qwen3-0.6B-ONNX', tier: 'light',
@@ -47,6 +50,9 @@
     'Qwen2.5-3B-Instruct-q4f16_1-MLC',
     'Qwen3-1.7B-q4f16_1-MLC',
     'Qwen3-0.6B-q4f16_1-MLC',
+    'Llama-3.2-1B-Instruct-q4f16_1-MLC',
+    'gemma-2-2b-it-q4f16_1-MLC',
+    'DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC',
     'SmolLM2-360M-Instruct-q4f16_1-MLC'
   ];
   var CPU_ORDER = [
