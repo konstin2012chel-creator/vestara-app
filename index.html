@@ -8482,7 +8482,7 @@ function repairJson(src){
           i += 2; continue;
         }
         if (src[i] === '"') buf += '\\"';
-        else if (src[i] === '\n') buf += '\\n';
+        else if (src[i] === '\n') buf += '\n';
         else if (src[i] === '\r') { /* пропуск */ }
         else if (src[i] === '\t') buf += '\\t';
         else buf += src[i];
@@ -9365,17 +9365,37 @@ async function askAdvisor(question){
   question = question ? String(question).trim() : '';
   if (question) addAdvisorMsg('user', question);
   else addAdvisorMsg('user', '(запрос совета)');
-  var prompt = 'Ты — личный советник ' + G.player + '. Отвечай кратко (2-4 предложения), по-русски.\n\n' +
-    'Состояние: казна ' + G.stats.treasury + ', армия ' + G.stats.military + '/100, ' +
-    'стабильность ' + G.stats.stability + '/100, технологии ' + G.stats.technology + '/100, ' +
-    'престиж ' + G.stats.prestige + '/100.\n' + Unrest.promptBlock(G) + '\n\n' +
-    (question ? 'Вопрос: "' + question + '"\n\nДай совет.' : 'Дай краткий стратегический совет.');
+  var history = (G.advisor.messages || []).slice(-10).map(function(m){
+    return (m.role === 'advisor' ? 'Советник: ' : 'Правитель: ') + String(m.text || '').slice(0, 1200);
+  }).join('\n');
+  var prompt = 'Ты — опытный государственный советник и аналитик уровня качественной grand-strategy narrative AI. ' +
+    'Веди содержательный диалог в стиле исторической стратегии: учитывай интересы держав, эпоху, ресурсы, последствия решений и характер правителя. ' +
+    'ОБЯЗАТЕЛЬНЫЕ ПРАВИЛА: отвечай именно на смысл последнего сообщения правителя; никогда не копируй, не цитируй и не перефразируй его вопрос вместо ответа. ' +
+    'На вопрос с выбором сначала дай прямой ответ, затем объясни причины и последствия. Не задавай встречный вопрос, если можно ответить по имеющимся данным. ' +
+    'Если факт спорный — обозначь степень уверенности и разные трактовки, но всё равно дай полезный вывод. Не выдумывай игровые факты. ' +
+    'Пиши естественно, по-русски, 3–7 содержательных предложений, без канцелярских заглушек и без повторения формулировки игрока. ' +
+    'Не завершай ответ вопросом.\n\n' +
+    'Государство: ' + G.player + '. Дата: ' + G.date + '. Казна: ' + G.stats.treasury + '; армия: ' + G.stats.military + '/100; ' +
+    'стабильность: ' + G.stats.stability + '/100; технологии: ' + G.stats.technology + '/100; престиж: ' + G.stats.prestige + '/100.\n' +
+    Unrest.promptBlock(G) + '\n\nПредыдущий диалог:\n' + (history || '(диалог начался)') +
+    '\n\nПоследнее сообщение правителя: ' + (question || 'Дай самостоятельную оценку положения державы и три приоритетных шага.') +
+    '\nСформулируй самостоятельный, конкретный ответ. Начни с сути.';
   if (apiConfig.url && apiConfig.key){
     document.getElementById('loading').classList.add('show');
     try {
       var r = await fetchAIResponse(prompt);
+      var normalizedQuestion = String(question || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      var normalizedAnswer = String(r || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      var qWords = normalizedQuestion.split(/\s+/).filter(function(w){ return w.length > 2; });
+      var aWords = normalizedAnswer.split(/\s+/).filter(function(w){ return w.length > 2; });
+      var overlap = qWords.length ? qWords.filter(function(w){ return aWords.indexOf(w) !== -1; }).length / qWords.length : 0;
+      if (!String(r || '').trim() || (normalizedQuestion && (normalizedAnswer === normalizedQuestion || (qWords.length >= 3 && overlap > 0.82)))) {
+        r = await fetchAIResponse(prompt + '\n\nКРИТИЧЕСКОЕ ИСПРАВЛЕНИЕ: предыдущий ответ повторил вопрос и не ответил. Не повторяй вопрос. Дай прямой ответ по существу, с фактами, аргументами и практическим выводом. Если вопрос о статусе страны, объясни de facto и de jure отдельно.');
+      }
       document.getElementById('loading').classList.remove('show');
-      addAdvisorMsg('advisor', (r||'').trim());
+      if (!String(r || '').trim() || (normalizedQuestion && String(r).toLowerCase().trim() === normalizedQuestion)) {
+        addAdvisorMsg('advisor', 'Не удалось получить содержательный ответ от выбранной модели. Переключите локальную модель или повторите запрос.');
+      } else addAdvisorMsg('advisor', String(r).trim());
     } catch(err){
       document.getElementById('loading').classList.remove('show');
       toast('Ошибка ИИ: ' + err.message);
