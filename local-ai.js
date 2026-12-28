@@ -741,16 +741,52 @@
   function refreshModelList() {
     if (!listBox) return;
     listBox.innerHTML = '';
-    var ids = GPU_ORDER.concat(CPU_ORDER).filter(function (id) { return MODEL_INFO[id]; });
+    var ids = GPU_ORDER.concat(CPU_ORDER).filter(function (id, index, all) {
+      return MODEL_INFO[id] && all.indexOf(id) === index;
+    });
     if (!caps) {
       var note = document.createElement('div');
-      note.textContent = 'Проверяем устройство…';
+      note.textContent = 'Проверяем возможности устройства…';
       listBox.appendChild(note);
     }
-    ids.forEach(function (id) { listBox.appendChild(renderRow(id)); });
+
+    function section(title, description, models) {
+      if (!models.length) return;
+      var group = document.createElement('section');
+      group.style.cssText = 'margin:14px 0 18px;';
+      var heading = document.createElement('div');
+      heading.style.cssText = 'font-weight:700;font-size:15px;margin:0 0 3px;';
+      heading.textContent = title;
+      group.appendChild(heading);
+      if (description) {
+        var sub = document.createElement('div');
+        sub.style.cssText = 'font-size:12px;opacity:.72;margin:0 0 8px;';
+        sub.textContent = description;
+        group.appendChild(sub);
+      }
+      models.forEach(function (id) { group.appendChild(renderRow(id)); });
+      listBox.appendChild(group);
+    }
+
+    var recommended = ids.filter(function (id) { return assess(id).level === 'recommended'; });
+    var light = ids.filter(function (id) { return MODEL_INFO[id].tier === 'light'; });
+    var medium = ids.filter(function (id) { return MODEL_INFO[id].tier === 'mid'; });
+    var powerful = ids.filter(function (id) { return MODEL_INFO[id].tier === 'pc'; });
+
+    section('Рекомендуемые для вашего устройства', 'Модели, которые предварительная проверка считает подходящими.', recommended);
+    section('Лёгкие модели', 'Для телефонов, слабых компьютеров и ограниченной памяти.', light);
+    section('Средние модели', 'Для устройств с достаточной памятью и поддержкой ускорения.', medium);
+    section('Мощные модели', 'Требуют производительного графического ускорителя и большего объёма памяти.', powerful);
+
+    var uncertain = ids.filter(function (id) { return assess(id).level === 'maybe'; });
+    section('Можно попробовать', 'Совместимость возможна, но скорость или стабильность не гарантированы.', uncertain);
+
+    var unavailable = ids.filter(function (id) { return assess(id).level === 'not'; });
+    section('Не подходят этому устройству', 'Можно выбрать вручную, но запуск сейчас не рекомендуется.', unavailable);
+
     var help = document.createElement('div');
-    help.style.cssText = 'font-size:12px;opacity:.7;margin-top:6px;';
-    help.textContent = 'Оценка по данным браузера приблизительная: если модель медленная или не запускается, выберите более лёгкую.';
+    help.style.cssText = 'font-size:12px;opacity:.7;margin-top:8px;';
+    help.textContent = 'Рекомендация приблизительная: браузер не сообщает точный объём свободной оперативной и видеопамяти. Реальную совместимость подтверждает только успешная загрузка модели.';
     listBox.appendChild(help);
   }
 
