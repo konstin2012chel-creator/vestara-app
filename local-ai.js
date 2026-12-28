@@ -26,7 +26,7 @@
     'Qwen3-1.7B-q4f16_1-MLC': { backend: 'webllm', tier: 'mid', title: 'Qwen3 1.7B — для средних устройств', memory: 'около 2,0 ГБ видеопамяти' },
     'Qwen3-0.6B-q4f16_1-MLC': { backend: 'webllm', tier: 'light', title: 'Qwen3 0.6B — лёгкая', memory: 'около 1,4 ГБ видеопамяти' },
     'Llama-3.2-1B-Instruct-q4f16_1-MLC': { backend: 'webllm', tier: 'light', title: 'Llama 3.2 1B — компактная альтернативная модель', memory: 'около 0,9 ГБ видеопамяти' },
-    'gemma-2-2b-it-q4f16_1-MLC': { backend: 'webllm', tier: 'mid', title: 'Gemma 2 2B — модель Google с открытыми весами', memory: 'около 1,9 ГБ видеопамяти' },
+    'gemma-2-2b-it-q4f32_1-MLC': { backend: 'webllm', tier: 'mid', title: 'Gemma 2 2B — модель Google с открытыми весами', memory: 'около 2,4 ГБ видеопамяти' },
     'DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC': { backend: 'webllm', tier: 'pc', title: 'DeepSeek R1 Distill 7B — рассуждения, мощный ПК', memory: 'около 5,0 ГБ видеопамяти' },
     'SmolLM2-360M-Instruct-q4f16_1-MLC': { backend: 'webllm', tier: 'light', title: 'SmolLM2 360M — самая лёгкая, слабее в русском', memory: 'около 0,4 ГБ видеопамяти' },
     'Qwen3-0.6B-ONNX-CPU': {
@@ -51,7 +51,7 @@
     'Qwen3-1.7B-q4f16_1-MLC',
     'Qwen3-0.6B-q4f16_1-MLC',
     'Llama-3.2-1B-Instruct-q4f16_1-MLC',
-    'gemma-2-2b-it-q4f16_1-MLC',
+    'gemma-2-2b-it-q4f32_1-MLC',
     'DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC',
     'SmolLM2-360M-Instruct-q4f16_1-MLC'
   ];
@@ -103,7 +103,7 @@
   var VRAM_MB = {
     'Qwen3-8B-q4f16_1-MLC': 5600, 'Qwen3-4B-q4f16_1-MLC': 3400, 'Qwen2.5-3B-Instruct-q4f16_1-MLC': 2400,
     'Qwen3-1.7B-q4f16_1-MLC': 2000, 'Qwen3-0.6B-q4f16_1-MLC': 1400,
-    'Llama-3.2-1B-Instruct-q4f16_1-MLC': 879, 'gemma-2-2b-it-q4f16_1-MLC': 1900,
+    'Llama-3.2-1B-Instruct-q4f16_1-MLC': 879, 'gemma-2-2b-it-q4f32_1-MLC': 2400,
     'DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC': 5000, 'SmolLM2-360M-Instruct-q4f16_1-MLC': 376
   };
 
@@ -536,7 +536,7 @@
   var MIN_BUFFER_MB = {
     'Qwen3-8B-q4f16_1-MLC': 4096, 'Qwen3-4B-q4f16_1-MLC': 2048, 'Qwen2.5-3B-Instruct-q4f16_1-MLC': 2048,
     'Qwen3-1.7B-q4f16_1-MLC': 1024, 'Qwen3-0.6B-q4f16_1-MLC': 512,
-    'Llama-3.2-1B-Instruct-q4f16_1-MLC': 512, 'gemma-2-2b-it-q4f16_1-MLC': 1024,
+    'Llama-3.2-1B-Instruct-q4f16_1-MLC': 512, 'gemma-2-2b-it-q4f32_1-MLC': 2048,
     'DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC': 4096, 'SmolLM2-360M-Instruct-q4f16_1-MLC': 512
   };
   var LEVEL = {
