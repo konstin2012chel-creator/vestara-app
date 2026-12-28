@@ -9365,24 +9365,23 @@ async function askAdvisor(question){
   question = question ? String(question).trim() : '';
   if (question) addAdvisorMsg('user', question);
   else addAdvisorMsg('user', '(запрос совета)');
-  var prompt = 'Ты — личный советник ' + G.player + '. Отвечай кратко (2-4 предложения), по-русски.\n\n' +
-    'Состояние: казна ' + G.stats.treasury + ', армия ' + G.stats.military + '/100, ' +
-    'стабильность ' + G.stats.stability + '/100, технологии ' + G.stats.technology + '/100, ' +
-    'престиж ' + G.stats.prestige + '/100.\n' + Unrest.promptBlock(G) + '\n\n' +
-    (question ? 'Вопрос: "' + question + '"\n\nДай совет.' : 'Дай краткий стратегический совет.');
-  if (apiConfig.url && apiConfig.key){
-    document.getElementById('loading').classList.add('show');
-    try {
-      var r = await fetchAIResponse(prompt);
-      document.getElementById('loading').classList.remove('show');
-      addAdvisorMsg('advisor', (r||'').trim());
-    } catch(err){
-      document.getElementById('loading').classList.remove('show');
-      toast('Ошибка ИИ: ' + err.message);
-      copyToClipboard(prompt);
-      openManualAiModal('advisor', null, prompt);
-    }
-  } else {
+  var prompt = 'РОЛЬ: ЛИЧНЫЙ ГОСУДАРСТВЕННЫЙ СОВЕТНИК. Ты служишь правителю государства ' + G.player + '. ' +
+    'Оценивай положение страны, объясняй последствия решений и предлагай конкретные выполнимые действия. ' +
+    'Говори уважительно и уверенно, как опытный член государственного совета. Не подменяй военного министра. ' +
+    'Сначала дай прямой вывод, затем краткое обоснование и практическую рекомендацию. Не задавай встречных вопросов; обозначай допущения. ' +
+    'Учитывай только переданное состояние игры, не выдумывай показатели. Отвечай по-русски в 3-5 ясных предложениях.\\n\\n' +
+    'ГОСУДАРСТВО: ' + G.player + '\\nДАТА: ' + G.date + '\\nПОКАЗАТЕЛИ: казна ' + G.stats.treasury + ', армия ' + G.stats.military + '/100, ' +
+    'стабильность ' + G.stats.stability + '/100, технологии ' + G.stats.technology + '/100, престиж ' + G.stats.prestige + '/100.\\n' +
+    Unrest.promptBlock(G) + '\\n' + buildHistory() + '\\nОБРАЩЕНИЕ ПРАВИТЕЛЯ: ' +
+    (question ? '"' + question + '"' : 'Самостоятельно оцени положение страны и предложи приоритетные меры.');
+  document.getElementById('loading').classList.add('show');
+  try {
+    var r = await fetchAIResponse(prompt);
+    document.getElementById('loading').classList.remove('show');
+    addAdvisorMsg('advisor', (r||'').trim());
+  } catch(err){
+    document.getElementById('loading').classList.remove('show');
+    toast('Ошибка локального/внешнего ИИ: ' + err.message);
     copyToClipboard(prompt);
     openManualAiModal('advisor', null, prompt);
   }
@@ -9561,26 +9560,33 @@ async function askCountryAI(country, message){
 async function askSecretAI(roleId, message){
   if (!G) return;
   var role = getSecretRole(roleId);
-  var prompt = 'Ты — ' + role.title + ' в государстве ' + G.player + '. Твой фокус: ' + role.focus + '. Твой характер: ' + role.bias + '.\n' +
-    'Состояние страны: казна ' + G.stats.treasury + ', армия ' + G.stats.military + ', стабильность ' + G.stats.stability + '. Недовольство народа: ' + Unrest.summary(G) + '.\n' +
-    'Государь говорит: "' + message + '"\n' +
-    'Ответь кратко (1-3 предложения), по-русски, в соответствии со своей ролью.';
-  
-  if (apiConfig.url && apiConfig.key){
-    document.getElementById('loading').classList.add('show');
-    try {
-      var r = await fetchAIResponse(prompt);
-      document.getElementById('loading').classList.remove('show');
-      var chat = getSecretChat(roleId);
-      chat.messages.push({ role:'them', text:(r||'').trim(), date:G.date });
-      renderSecretChat();
-    } catch(err){
-      document.getElementById('loading').classList.remove('show');
-      toast('Ошибка ИИ: ' + err.message);
-      copyToClipboard(prompt);
-      openManualAiModal('secret', roleId, prompt);
-    }
-  } else {
+  if (!role) return;
+  var roleGuidance = {
+    finance: 'Ты — практичный министр финансов. Анализируй доходы, расходы, долг, налоги, инфляцию и ресурсы. Предлагай бюджетные меры с оценкой риска.',
+    military: 'Ты — военный стратег и министр обороны. Анализируй армию, готовность, снабжение, оборону, фронты, географию, угрозы и дипломатические последствия. Предлагай конкретные варианты действий, не выдумывай силы противника и не объявляй победу заранее.',
+    intel: 'Ты — руководитель разведки. Отделяй подтверждённые сведения от оценок, выявляй угрозы, неопределённость и способы получить недостающую информацию.',
+    interior: 'Ты — министр внутренних дел. Анализируй стабильность, протесты, общественное недовольство, безопасность и последствия внутренних реформ.',
+    foreign: 'Ты — министр иностранных дел. Анализируй отношения, союзы, торговлю, переговорные позиции и международные последствия.',
+    science: 'Ты — министр науки и промышленности. Анализируй технологии, образование, производство, инфраструктуру и долгосрочное развитие.'
+  };
+  var prompt = 'РОЛЬ: ' + role.title.toUpperCase() + '. ' + (roleGuidance[roleId] || 'Действуй строго в рамках своей государственной должности.') +
+    ' Ты служишь правителю государства ' + G.player + '. Твой фокус: ' + role.focus + '. Манера: ' + role.bias + '. ' +
+    'Не выходи из роли и не подменяй ответ общими фразами. Сначала дай прямой вывод, затем причины и конкретный следующий шаг. ' +
+    'Не задавай встречных вопросов; используй разумные допущения и обозначай неопределённость. Не выдумывай данные. ' +
+    'Отвечай по-русски ясно и предметно, в 3-5 предложениях.\\n\\n' +
+    'ГОСУДАРСТВО: ' + G.player + '\\nДАТА: ' + G.date + '\\nПОКАЗАТЕЛИ: казна ' + G.stats.treasury + ', армия ' + G.stats.military + '/100, ' +
+    'стабильность ' + G.stats.stability + '/100, технологии ' + G.stats.technology + '/100, престиж ' + G.stats.prestige + '/100.\\n' +
+    Unrest.promptBlock(G) + '\\n' + buildHistory() + '\\nОБРАЩЕНИЕ ГОСУДАРЯ: "' + message + '"';
+  document.getElementById('loading').classList.add('show');
+  try {
+    var r = await fetchAIResponse(prompt);
+    document.getElementById('loading').classList.remove('show');
+    var chat = getSecretChat(roleId);
+    chat.messages.push({ role:'them', text:(r||'').trim(), date:G.date });
+    renderSecretChat();
+  } catch(err){
+    document.getElementById('loading').classList.remove('show');
+    toast('Ошибка локального/внешнего ИИ: ' + err.message);
     copyToClipboard(prompt);
     openManualAiModal('secret', roleId, prompt);
   }
