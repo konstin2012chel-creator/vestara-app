@@ -8,7 +8,7 @@ const html = fs.readFileSync(require.resolve('./index.html'), 'utf8');
 
 const models = [
   ['Llama-3.2-1B-Instruct-q4f16_1-MLC', 879],
-  ['gemma-2-2b-it-q4f16_1-MLC', 1900],
+  ['gemma-2-2b-it-q4f32_1-MLC', 2400],
   ['DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC', 5000]
 ];
 
