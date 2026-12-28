@@ -102,7 +102,9 @@
   // Примерная видеопамять моделей WebLLM (по официальной таблице), МБ
   var VRAM_MB = {
     'Qwen3-8B-q4f16_1-MLC': 5600, 'Qwen3-4B-q4f16_1-MLC': 3400, 'Qwen2.5-3B-Instruct-q4f16_1-MLC': 2400,
-    'Qwen3-1.7B-q4f16_1-MLC': 2000, 'Qwen3-0.6B-q4f16_1-MLC': 1400, 'SmolLM2-360M-Instruct-q4f16_1-MLC': 376
+    'Qwen3-1.7B-q4f16_1-MLC': 2000, 'Qwen3-0.6B-q4f16_1-MLC': 1400,
+    'Llama-3.2-1B-Instruct-q4f16_1-MLC': 879, 'gemma-2-2b-it-q4f16_1-MLC': 1900,
+    'DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC': 5000, 'SmolLM2-360M-Instruct-q4f16_1-MLC': 376
   };
 
   // Журнал загрузок: если вкладка упала во время загрузки, при следующем открытии это видно
@@ -533,7 +535,9 @@
   // Сколько видеобуфера нужно модели (по данным браузера). Оценка, а не гарантия.
   var MIN_BUFFER_MB = {
     'Qwen3-8B-q4f16_1-MLC': 4096, 'Qwen3-4B-q4f16_1-MLC': 2048, 'Qwen2.5-3B-Instruct-q4f16_1-MLC': 2048,
-    'Qwen3-1.7B-q4f16_1-MLC': 1024, 'Qwen3-0.6B-q4f16_1-MLC': 512, 'SmolLM2-360M-Instruct-q4f16_1-MLC': 512
+    'Qwen3-1.7B-q4f16_1-MLC': 1024, 'Qwen3-0.6B-q4f16_1-MLC': 512,
+    'Llama-3.2-1B-Instruct-q4f16_1-MLC': 512, 'gemma-2-2b-it-q4f16_1-MLC': 1024,
+    'DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC': 4096, 'SmolLM2-360M-Instruct-q4f16_1-MLC': 512
   };
   var LEVEL = {
     recommended: { text: 'Рекомендуется', color: '#2e7d32' },
