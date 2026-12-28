@@ -30,6 +30,10 @@
       backend: 'transformers', repo: 'onnx-community/Qwen3-0.6B-ONNX', tier: 'light',
       title: 'Qwen3 0.6B — телефоны без WebGPU, хороший русский', memory: 'около 0,5 ГБ памяти браузера'
     },
+    'Qwen3-1.7B-ONNX-CPU': {
+      backend: 'transformers', repo: 'onnx-community/Qwen3-1.7B-ONNX', tier: 'mid',
+      title: 'Qwen3 1.7B ONNX — расширенная локальная модель', memory: 'около 1,5–2,5 ГБ памяти браузера; загрузка ~1,4 ГБ'
+    },
     'DeepSeek-R1-Distill-Qwen-1.5B-ONNX-CPU': {
       backend: 'transformers', repo: 'onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX', tier: 'mid',
       title: 'DeepSeek R1 Distill 1.5B — рассуждения и стратегия', memory: 'около 1,5–2,5 ГБ памяти браузера; загрузка ~1,4 ГБ'
@@ -55,8 +59,9 @@
   ];
   var CPU_ORDER = [
     'Qwen3-0.6B-ONNX-CPU',
-    'DeepSeek-R1-Distill-Qwen-1.5B-ONNX-CPU',
     'Qwen2.5-0.5B-Instruct-CPU',
+    'Qwen3-1.7B-ONNX-CPU',
+    'DeepSeek-R1-Distill-Qwen-1.5B-ONNX-CPU',
     'SmolLM2-360M-Instruct-CPU'
   ];
   var CPU_MODEL = CPU_ORDER[0];
