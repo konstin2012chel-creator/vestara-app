@@ -58,7 +58,7 @@
       '.ail-answer{font-size:12px;line-height:1.5;border-left:3px solid var(--accent,#d4af37);padding:4px 8px;margin-top:6px;white-space:pre-wrap}' +
       '.ail-bar{height:6px;border-radius:4px;background:rgba(128,128,128,.3);overflow:hidden}' +
       '.ail-bar i{display:block;height:100%;width:0;background:var(--accent,#d4af37);transition:width .3s}' +
-      '#aiInstallBanner{position:fixed;left:10px;right:10px;max-width:460px;margin:0 auto;z-index:3100;background:var(--panel,#181822);color:var(--text,#e8e8f0);border:1px solid var(--accent,#d4af37);border-radius:12px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.6);font-size:12px}' +
+      '#aiInstallBanner{position:fixed;left:10px;right:10px;bottom:10px;max-width:460px;margin:0 auto;z-index:3100;background:var(--panel,#181822);color:var(--text,#e8e8f0);border:1px solid var(--accent,#d4af37);border-radius:12px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.6);font-size:12px}' +
       '#aiInstallBanner .row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}' +
       '#aiInstallBanner button{padding:5px 10px;font-size:12px}';
     doc.head.appendChild(s);
