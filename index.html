@@ -4396,16 +4396,13 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     </div>
     <section id="localAiSettings">
       <label for="localAiModel" style="display:block;margin-bottom:6px;font-size:12px;color:var(--dim)">Локальная модель</label>
-      <select id="localAiModel" style="width:100%;margin-bottom:10px">
-        <option value="Qwen3-4B-q4f16_1-MLC">Qwen3 4B — лучшее качество (около 3,4 ГБ видеопамяти)</option>
-        <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B — для менее мощных ПК (около 2,0 ГБ)</option>
-        <option value="Qwen3-0.6B-q4f16_1-MLC">Qwen3 0.6B — самый лёгкий вариант (около 1,4 ГБ)</option>
-      </select>
+      <select id="localAiModel" style="width:100%;margin-bottom:10px"></select>
       <div id="localAiStatus" role="status" aria-live="polite" style="font-size:12px;line-height:1.5;color:var(--dim);min-height:52px;margin:6px 0 14px;white-space:pre-line">Модель ещё не загружена. Загрузка начнётся при первом запросе к ИИ.</div>
       <div id="localAiError" role="alert" aria-live="assertive" hidden style="white-space:pre-line;font-size:12px;line-height:1.5;color:#ffd2c9;background:rgba(160,55,35,.16);border:1px solid rgba(220,100,75,.48);border-radius:8px;padding:10px;margin:6px 0 12px"></div>
-      <p style="font-size:11px;color:var(--dim);margin-bottom:12px">Нужен актуальный Chrome или Edge с поддержкой WebGPU и интернет для первой загрузки модели. Файлы модели хранятся в браузерном хранилище на этом компьютере.</p>
+      <p style="font-size:11px;color:var(--dim);margin-bottom:12px">Рекомендуемая модель подбирается под ваше устройство, в приложении она устанавливается сама. С видеокартой (WebGPU) ответы быстрее, без неё модель работает на процессоре. Интернет нужен только для скачивания.</p>
       <div class="btn-row" style="flex-wrap:wrap;gap:8px">
-        <button class="primary" type="button" onclick="PAXLocalAI.loadFromSettings()">⬇ Загрузить / проверить бесплатную модель</button>
+        <button class="primary" type="button" onclick="VestaraLibraryUI.open()">📚 Библиотека ИИ (все модели)</button>
+        <button type="button" onclick="PAXLocalAI.loadFromSettings()">⬇ Загрузить выбранную модель</button>
         <button id="localAiRepairButton" type="button" class="danger" onclick="PAXLocalAI.repairFromSettings()">🛠 Восстановить ИИ</button>
       </div>
       <p style="font-size:10px;line-height:1.45;color:var(--dim);margin-top:9px">«Восстановить ИИ» удаляет из хранилища этого браузера только файлы выбранной модели и скачивает их заново. Сохранения игры, аккаунт и настройки API не удаляются. Это не удаляет файлы за пределами браузера.</p>
@@ -4447,7 +4444,8 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <p style="font-size:12px;line-height:1.5;margin-bottom:16px">Можно согласиться — загрузка начнётся автоматически, а текущий запрос продолжится после неё. Либо отказаться и подключить собственный API.</p>
     <div class="btn-row" style="flex-wrap:wrap">
       <button class="danger" type="button" onclick="declineFreeAI()">Отказаться и настроить API</button>
-      <button class="primary" type="button" onclick="acceptFreeAI()">⬇ Загрузить бесплатную модель</button>
+      <button type="button" onclick="acceptFreeAI();VestaraLibraryUI.open()">📚 Выбрать модель</button>
+      <button class="primary" type="button" onclick="acceptFreeAI()">⬇ Загрузить рекомендуемую</button>
     </div>
   </div>
 </div>
@@ -4510,7 +4508,10 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
 <div id="loading"><div class="spinner"></div><div>ИИ думает...</div></div>
 <div id="toast"></div>
 
+<script src="ai-roles.js"></script>
+<script src="ai-library.js"></script>
 <script src="local-ai.js"></script>
+<script src="ai-library-ui.js"></script>
 
 <script>
 var G = null;
