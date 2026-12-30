@@ -9341,9 +9341,16 @@ function ensureAdvisor(){
 }
 function initAdvisor(){
   ensureAdvisor();
+  var welcome = 'Готов анализ текущей обстановки: внутреннее положение державы, международные отношения, последние события и возможные риски.';
   if (!G.advisor.messages.length){
-    G.advisor.messages.push({ role:'advisor', date:G.date,
-      text:'Я к вашим услугам, государь. Положение дел в ' + G.player + ' — как всегда, требует внимания.' });
+    G.advisor.messages.push({ role:'advisor', date:G.date, text:welcome });
+  } else {
+    G.advisor.messages.forEach(function(message){
+      if (message && message.role === 'advisor' &&
+          /^Я к вашим услугам, государь\. Положение дел в .+ — как всегда, требует внимания\.$/i.test(String(message.text || ''))) {
+        message.text = welcome;
+      }
+    });
   }
 }
 function addAdvisorMsg(role, text){
