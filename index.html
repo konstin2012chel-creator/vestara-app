@@ -3983,6 +3983,12 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f0f14">
 <link rel="apple-touch-icon" href="icon-192.png">
+<style id="vestara3d-map-integration">
+#vestara3d-map-frame{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;z-index:610!important;background:#0e1a2b;display:block}
+#map-container.vestara-classic-map #vestara3d-map-frame{display:none!important}
+#vestara3d-map-toggle{position:absolute!important;left:12px!important;top:12px!important;z-index:1450!important;padding:9px 13px!important;border:1px solid rgba(212,175,55,.75)!important;border-radius:8px!important;background:rgba(13,19,31,.94)!important;color:#f2e7c8!important;font-weight:700!important;box-shadow:0 6px 22px rgba(0,0,0,.4)!important;backdrop-filter:blur(8px)}
+#vestara3d-map-toggle:hover{background:#263449!important}
+</style>
 </head>
 <body>
 
@@ -4341,6 +4347,8 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <section id="main">
       <div id="map-container">
         <div id="map"></div>
+        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" src="vestara-map-3d.html" allow="fullscreen"></iframe>
+        <button id="vestara3d-map-toggle" type="button">Карта: 3D</button>
         <div id="map-status">Карта загружается…</div>
         <button id="btn-clear-markers" title="Очистить метки на карте">🧹 Метки</button>
         <button id="mpChatBtn" title="Чат">💬<span class="badge" id="mpChatBadge" style="display:none">0</span></button>
@@ -17589,6 +17597,72 @@ window.addEventListener('resize',function(){ if(running){ size(); } });
 document.addEventListener('visibilitychange',sync);
 setInterval(sync,500);
 sync();
+})();
+</script>
+<script id="vestara3d-map-bridge">
+(function(){
+  'use strict';
+  var frame=document.getElementById('vestara3d-map-frame');
+  var toggle=document.getElementById('vestara3d-map-toggle');
+  var host=document.getElementById('map-container');
+  if(!frame||!toggle||!host)return;
+  toggle.addEventListener('click',function(){
+    var classic=host.classList.toggle('vestara-classic-map');
+    toggle.textContent=classic?'Карта: 2D':'Карта: 3D';
+    toggle.title=classic?'Вернуться к новой объёмной карте':'Открыть классическую карту';
+    if(classic&&window.map&&typeof map.invalidateSize==='function')setTimeout(function(){map.invalidateSize(true)},80);
+  });
+
+  function ringContains(ring,lon,lat){
+    if(!Array.isArray(ring)||ring.length<4)return false;
+    var inside=false;
+    for(var i=0,j=ring.length-1;i<ring.length;j=i++){
+      var xi=ring[i][0],yi=ring[i][1],xj=ring[j][0],yj=ring[j][1];
+      var cross=((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/((yj-yi)||1e-15)+xi);
+      if(cross)inside=!inside;
+    }
+    return inside;
+  }
+  function polygonContains(poly,lon,lat){
+    if(!poly||!poly.length||!ringContains(poly[0],lon,lat))return false;
+    for(var i=1;i<poly.length;i++)if(ringContains(poly[i],lon,lat))return false;
+    return true;
+  }
+  function geometryContains(geometry,lon,lat){
+    if(!geometry)return false;
+    if(geometry.type==='Polygon')return polygonContains(geometry.coordinates,lon,lat);
+    if(geometry.type==='MultiPolygon')return geometry.coordinates.some(function(p){return polygonContains(p,lon,lat)});
+    if(geometry.type==='GeometryCollection')return (geometry.geometries||[]).some(function(g){return geometryContains(g,lon,lat)});
+    return false;
+  }
+
+  window.addEventListener('message',function(event){
+    if(event.source!==frame.contentWindow)return;
+    var data=event.data;
+    if(!data||data.type!=='vestara-map-tap')return;
+    var gameYear=window.G&&String(G.scenario||'');
+    if(gameYear&&data.year&&String(data.year)!==gameYear){if(typeof window.toast==='function')window.toast('Год 3D-карты не совпадает с игровым сценарием. Выберите тот же год.');return;}
+    var lat=Number(data.lat),lon=Number(data.lon);
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat > 90||lon < -180||lon > 180)return;
+    if(!window.geoLayer||typeof geoLayer.eachLayer!=='function')return;
+    var selected=null;
+    geoLayer.eachLayer(function(layer){
+      var feature=layer&&layer.feature;
+      if(feature&&geometryContains(feature.geometry,lon,lat))selected=layer;
+    });
+    if(selected&&typeof selected.fire==='function')selected.fire('click');
+  });
+
+  var lastYear='';
+  function syncYear(){
+    var year=window.G&&String(G.scenario||'');
+    if(!/^(1914|1936|1945|2024)$/.test(year)||year===lastYear)return;
+    lastYear=year;
+    try{frame.contentWindow.postMessage({type:'vestara-map-set-year',year:Number(year)},'*')}catch(e){}
+  }
+  frame.addEventListener('load',function(){lastYear='';syncYear()});
+  setInterval(syncYear,800);
+  syncYear();
 })();
 </script>
 </body>
