@@ -17675,7 +17675,7 @@ sync();
           tile.__vestaraSplit=projected>threshold&&tile.z<this.maxZ;
           if(tile.__vestaraSplit){
             var children=this.kids(tile).filter(function(child){return this.seenBox(child,offset)}.bind(this));
-            var ready=children.every(function(child){return child.ready});
+            var ready=children.length>0&&children.every(function(child){return child.ready});
             for(var i=0;i<children.length;i++)if(!children[i].ready)this.want(children[i],projected/children[i].z);
             for(var j=0;j<children.length;j++)this.sel(children[j],offset,camera,pixels,allow&&ready);
             if(ready)return;
