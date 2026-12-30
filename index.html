@@ -17660,7 +17660,7 @@ sync();
     lastYear=year;
     try{frame.contentWindow.postMessage({type:'vestara-map-set-year',year:Number(year)},'*')}catch(e){}
   }
-  frame.addEventListener('load',function(){lastYear='';syncYear()});
+  frame.addEventListener('load',function(){try{var doc=frame.contentDocument;if(doc){var style=doc.createElement('style');style.textContent='#root header,#root nav,#root aside{display:none!important}#root > div > div:first-child{left:0!important}';doc.head.appendChild(style);}}catch(e){}lastYear='';syncYear()});
   setInterval(syncYear,800);
   syncYear();
 })();
