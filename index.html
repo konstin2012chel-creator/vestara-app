@@ -9347,7 +9347,7 @@ function initAdvisor(){
   } else {
     G.advisor.messages.forEach(function(message){
       if (message && message.role === 'advisor' &&
-          /^Я к вашим услугам, государь\. Положение дел в .+ — как всегда, требует внимания\.$/i.test(String(message.text || ''))) {
+          String(message.text || '').indexOf('Я к вашим услугам, государь. Положение дел в ') === 0) {
         message.text = welcome;
       }
     });
