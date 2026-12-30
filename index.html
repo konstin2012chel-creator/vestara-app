@@ -17660,7 +17660,39 @@ sync();
     lastYear=year;
     try{frame.contentWindow.postMessage({type:'vestara-map-set-year',year:Number(year)},'*')}catch(e){}
   }
-  frame.addEventListener('load',function(){try{var doc=frame.contentDocument;if(doc){var style=doc.createElement('style');style.textContent='#root header,#root nav,#root aside{display:none!important}#root > div > div:first-child{left:0!important}';doc.head.appendChild(style);}}catch(e){}function disableUnstablePost(){try{var post=frame.contentWindow.__post;if(post){post.enabled=false;return;}}catch(e){}setTimeout(disableUnstablePost,100)}disableUnstablePost();lastYear='';syncYear()});
+  frame.addEventListener('load',function(){try{var doc=frame.contentDocument;if(doc){var style=doc.createElement('style');style.textContent='#root header,#root nav,#root aside{display:none!important}#root > div > div:first-child{left:0!important}';doc.head.appendChild(style);}}catch(e){}function stabilizeMap(){
+    try{
+      var win=frame.contentWindow;
+      var post=win.__post;
+      if(post)post.enabled=false;
+      var map=win.__map;
+      var ter=map&&map.ter;
+      if(ter&&map.r&&map.r.domElement&&map.r.domElement.isConnected&&!ter.__vestaraStableLod){
+        ter.sel=function(tile,offset,camera,pixels,allow){
+          if(!this.seenBox(tile,offset))return;
+          var projected=this.px(tile,offset,camera,pixels);
+          var threshold=tile.__vestaraSplit?this.split*.82:this.split*1.18;
+          tile.__vestaraSplit=projected>threshold&&tile.z<this.maxZ;
+          if(tile.__vestaraSplit){
+            var children=this.kids(tile).filter(function(child){return this.seenBox(child,offset)}.bind(this));
+            var ready=children.every(function(child){return child.ready});
+            for(var i=0;i<children.length;i++)if(!children[i].ready)this.want(children[i],projected/children[i].z);
+            for(var j=0;j<children.length;j++)this.sel(children[j],offset,camera,pixels,allow&&ready);
+            if(ready)return;
+          }
+          if(allow){
+            if(tile.ready){this.show.push([tile,offset]);tile.seen=this.fr;}
+            else this.want(tile,1e6);
+          }
+        };
+        ter.__vestaraStableLod=true;
+        win.__vestaraMapStability={postDisabled:!!post&&!post.enabled,lodHysteresis:true};
+        return;
+      }
+    }catch(e){}
+    setTimeout(stabilizeMap,120);
+  }
+  stabilizeMap();lastYear='';syncYear()});
   setInterval(syncYear,800);
   syncYear();
 })();
