@@ -17687,11 +17687,11 @@ sync();
   function syncMap(){
     var scenario=window.G&&String(G.scenario||'');
     if(!/^(1914|1936|1945|2024)$/.test(scenario))return;
-    var date=String(G.date||scenario+'-01'),phase=phaseForDate(scenario,date),events=collectMapEvents(scenario,date);
-    var key=scenario+'|'+date+'|'+String(G.turn||0)+'|'+JSON.stringify(events);
+    var date=String(G.date||scenario+'-01'),phase=phaseForDate(scenario,date),events=collectMapEvents(scenario,date),warsEnabled=!(scenario==='2024'&&date<'2024-07');
+    var key=scenario+'|'+date+'|'+String(G.turn||0)+'|'+String(warsEnabled)+'|'+JSON.stringify(events);
     if(key===lastSyncKey)return;
     lastSyncKey=key;
-    try{frame.contentWindow.postMessage({type:'vestara-map-sync',year:Number(scenario),date:date,phase:phase,events:events},'*')}catch(e){}
+    try{frame.contentWindow.postMessage({type:'vestara-map-sync',year:Number(scenario),date:date,phase:phase,events:events,warsEnabled:warsEnabled},'*')}catch(e){}
   }
   frame.addEventListener('load',function(){
     try{
@@ -17761,6 +17761,7 @@ sync();
                   else active.set({year:Number(data.year),phase:desired});
                 }catch(e){try{active.set({year:Number(data.year),phase:desired})}catch(ignore){}}
               }
+              if(active.st&&active.st.war!== (data.warsEnabled!==false))active.set({war:data.warsEnabled!==false});
               active.labels();
               active.dirty=true;
               active.last='';
