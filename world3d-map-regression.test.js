@@ -1,9 +1,9 @@
 // Регрессии 3D-маркеров и географической подложки карты.
-// Запуск: node tests/world3d-map-regression.test.js
+// Запуск: node world3d-map-regression.test.js
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const root = path.join(__dirname, '..');
+const root = __dirname;
 const three = fs.readFileSync(path.join(root, 'three.min.js'), 'utf8');
 const world = fs.readFileSync(path.join(root, 'world3d.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
