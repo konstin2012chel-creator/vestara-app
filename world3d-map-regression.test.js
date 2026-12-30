@@ -7,6 +7,7 @@ const root = path.join(__dirname, '..');
 const three = fs.readFileSync(path.join(root, 'three.min.js'), 'utf8');
 const world = fs.readFileSync(path.join(root, 'world3d.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const map3d = fs.readFileSync(path.join(root, 'vestara-map-3d.html'), 'utf8');
 
 const context = {
   console,
@@ -76,9 +77,34 @@ test('подложка рисуется ниже исторических гра
   }
 });
 
-test('PWA обновляет старую версию карты и 3D-скрипта', () => {
-  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if (!sw.includes("const CACHE='vestara-v7';")) throw new Error('PWA cache не обновлён до v7');
+test('2D-карта по умолчанию, 3D доступна в настройках как бета', () => {
+  if (!html.includes('class="vestara-classic-map"')) throw new Error('2D не является картой по умолчанию');
+  const iframe = html.match(/<iframe id="vestara3d-map-frame"[^>]*>/);
+  if (!iframe || !iframe[0].includes('data-src="vestara-map-3d.html"') || /\ssrc=/.test(iframe[0])) throw new Error('3D iframe не загружается лениво');
+  if (!html.includes('name="vestaraMapMode"') || !html.includes('БЕТА-ТЕСТ') || !html.includes('#ff4545')) throw new Error('бета-метка 3D не найдена или не красная');
+  if (!html.includes("localStorage.setItem(MAP_MODE_KEY,next)")) throw new Error('режим карты не сохраняется');
+});
+
+test('2024 СВО: слой боевых действий активен и снимок меняется в декабре', () => {
+  if (!html.includes('if(year===2024)return month>=12?1:0;')) throw new Error('не переключается июльский/декабрьский снимок');
+  if (!html.includes('warsEnabled=true;') || html.includes("warsEnabled=!(scenario==='2024'&&date<'2024-07')")) throw new Error('слой войны отключён на ранних датах 2024');
+  if (!html.includes("frontlines:scenario==='2024'?(FRONTLINES_2024[phase]||[]):[]")) throw new Error('линия фронта не отправляется в 3D-карту');
+});
+
+test('3D СВО: линия фронта построена по геометрии DeepState', () => {
+  if (!html.includes('vestara-svo-frontline-overlay') || !html.includes('#ff4b52')) throw new Error('нет слоя красной линии фронта');
+  const dsStart=map3d.indexOf("DS='")+4, dsEnd=map3d.indexOf("',Ys=Math.PI/180",dsStart);
+  if(dsStart<4||dsEnd<0) throw new Error('данные DeepState не найдены');
+  const data=JSON.parse(map3d.slice(dsStart,dsEnd));
+  ['0','1'].forEach(phase=>{
+    const f=data.war&&data.war['2024']&&data.war['2024'][phase];
+    if(!f||!Array.isArray(f.fr)||!f.fr.length||!f.b) throw new Error('нет линии или зон для 2024-'+phase);
+  });
+});
+
+test('PWA cache version is bumped for new map settings', () => {
+  const sw=fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  if(!sw.includes("const CACHE='vestara-v15';")) throw new Error('PWA cache не обновлён до v15');
 });
 
 process.exit(failed ? 1 : 0);
