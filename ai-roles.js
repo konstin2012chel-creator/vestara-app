@@ -137,25 +137,175 @@
     return items[0];
   }
 
+  function advisorWorldContext(G) {
+    function clean(value, max) {
+      if (value === null || typeof value === 'undefined') return '';
+      if (typeof value === 'object') return '';
+      return String(value).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 180);
+    }
+    function num(value, suffix) {
+      if (value === null || typeof value === 'undefined' || value === '') return 'нет данных';
+      var n = Number(value);
+      return isFinite(n) ? String(Math.round(n * 10) / 10) + (suffix || '') : clean(value, 40);
+    }
+    function record(item, limit) {
+      if (typeof item === 'string') return clean(item, limit || 220);
+      if (!item || typeof item !== 'object') return '';
+      var date = clean(item.date || item.createdAt || '', 24);
+      var title = clean(item.title || item.name || '', 90);
+      var body = clean(item.text || item.narrative || item.summary || item.report || item.description || '', limit || 220);
+      var events = Array.isArray(item.events) ? item.events.map(function (e) {
+        return clean(typeof e === 'string' ? e : (e && (e.text || e.title || e.name)), 90);
+      }).filter(Boolean).join('; ') : '';
+      var out = [date, title, body, events ? 'События: ' + events : ''].filter(Boolean).join(' — ');
+      return out.slice(0, limit || 260);
+    }
+    function list(value, limit, mapper) {
+      if (!Array.isArray(value) || !value.length) return 'нет записей';
+      return value.slice(-limit).map(mapper || function (x) { return clean(x, 160); }).filter(Boolean).join('\n');
+    }
+
+    var stats = G.stats || {};
+    var economy = G.economy || {};
+    var resources = economy.resources || {};
+    var government = G.gov || {};
+    var strategic = G.strategicSystems || {};
+    var world = strategic.world || {};
+    var politics = strategic.politics || {};
+    var out = [];
+
+    out.push('ДАТА И СЦЕНАРИЙ: ' + clean(G.date || 'не указана', 24) + '; сценарий ' + clean(G.scenario || 'не указан', 24) + '; ход ' + num(G.turn, ''));
+    out.push('ДЕРЖАВА ИГРОКА: ' + clean(G.player || 'не указана', 100));
+    out.push('ПОКАЗАТЕЛИ ДЕРЖАВЫ: казна ' + num(stats.treasury) + '; армия ' + num(stats.military, '/100') + '; стабильность ' + num(stats.stability, '/100') + '; технологии ' + num(stats.technology, '/100') + '; престиж ' + num(stats.prestige, '/100') + '; недовольство ' + num(G.unrest && G.unrest.level, '/100'));
+
+    if (G.unrest) {
+      var unrestDetails = [];
+      ['level', 'protest', 'protests', 'strikes', 'rebelRisk', 'cause'].forEach(function (k) {
+        if (G.unrest[k] !== null && typeof G.unrest[k] !== 'undefined') unrestDetails.push(k + ': ' + clean(G.unrest[k], 100));
+      });
+      if (unrestDetails.length) out.push('ВНУТРЕННЕЕ НАПРЯЖЕНИЕ: ' + unrestDetails.join('; '));
+    }
+
+    if (economy && Object.keys(economy).length) {
+      out.push('ЭКОНОМИКА: доход за ход ' + num(economy.income) + '; расходы за ход ' + num(economy.expenses) + '; баланс ' + num(economy.lastBalance) + '; долг ' + num(economy.debt) + '; инфляция ' + num(economy.inflation, '%') + '; занятость ' + num(economy.employment, '%') + '; торговля ' + num(economy.trade));
+      out.push('СТРАТЕГИЧЕСКИЕ РЕСУРСЫ: продовольствие ' + num(resources.food, '/100') + '; нефть ' + num(resources.oil, '/100') + '; сталь ' + num(resources.steel, '/100') + '; уголь ' + num(resources.coal, '/100') + (economy.lastEvent ? '; последнее событие экономики: ' + clean(economy.lastEvent, 120) : ''));
+      if (Array.isArray(economy.history) && economy.history.length) {
+        out.push('ЭКОНОМИЧЕСКАЯ ДИНАМИКА: ' + list(economy.history.slice(0, 4), 4, function (x) {
+          return clean(x.date, 24) + ': доход ' + num(x.income) + ', расходы ' + num(x.expenses) + ', баланс ' + num(x.balance);
+        }));
+      }
+    }
+
+    if (government && Object.keys(government).length) {
+      var govParts = [];
+      ['ind', 'infra', 'trade', 'debt'].forEach(function (k) {
+        if (government[k] !== null && typeof government[k] !== 'undefined') govParts.push(k + ': ' + num(government[k]));
+      });
+      if (government.last) govParts.push('последний бюджетный расчёт: доход ' + num(government.last.rev) + ', расходы ' + num(government.last.exp) + ', проценты ' + num(government.last.int) + ', чистый баланс ' + num(government.last.net));
+      var units = government.mil && government.mil.u;
+      if (units) govParts.push('армейские формирования: ' + ['inf', 'art', 'arm', 'air', 'nav'].filter(function (k) { return units[k] !== null && typeof units[k] !== 'undefined'; }).map(function (k) { return k + ' ' + num(units[k]); }).join(', '));
+      if (govParts.length) out.push('ГОСУДАРСТВЕННОЕ УПРАВЛЕНИЕ: ' + govParts.join('; '));
+    }
+
+    var wars = Array.isArray(world.wars) ? world.wars.map(function (x) { return clean(x, 100); }).filter(Boolean) : [];
+    var alliances = Array.isArray(world.alliances) ? world.alliances.map(function (x) { return clean(x, 100); }).filter(Boolean) : [];
+    out.push('ВОЙНЫ В РЕЕСТРЕ ИГРЫ: ' + (wars.length ? wars.join(', ') : 'активные войны в этом реестре не зарегистрированы'));
+    out.push('СОЮЗЫ В РЕЕСТРЕ ИГРЫ: ' + (alliances.length ? alliances.join(', ') : 'союзы в этом реестре не зарегистрированы'));
+
+    var relations = Object.keys(G.relations || {}).map(function (name) {
+      return { name: name, value: Number(G.relations[name]) || 0 };
+    });
+    relations.sort(function (a, b) { return Math.abs(b.value) - Math.abs(a.value); });
+    if (relations.length) out.push('ВАЖНЕЙШИЕ ДИПЛОМАТИЧЕСКИЕ ОТНОШЕНИЯ: ' + relations.slice(0, 14).map(function (x) {
+      return clean(x.name, 70) + ' ' + (x.value > 0 ? '+' : '') + num(x.value, '/100');
+    }).join('; '));
+
+    var countries = world.countries || {};
+    var foreign = Object.keys(countries).map(function (name) {
+      var c = countries[name] || {};
+      var rel = Number(G.relations && G.relations[name]) || 0;
+      var threat = Number(c.threat) || 0;
+      return { name: name, state: c, relation: rel, score: threat + Math.max(0, -rel) * 0.35 + (Number(c.tension) || 0) * 2 };
+    });
+    foreign.sort(function (a, b) { return b.score - a.score; });
+    if (foreign.length) out.push('СОСТОЯНИЕ ИНОСТРАННЫХ ДЕРЖАВ (наиболее значимые по угрозе и напряжённости):\n' + foreign.slice(0, 9).map(function (x) {
+      var c = x.state;
+      var parts = [clean(x.name, 70), 'отношения ' + (x.relation > 0 ? '+' : '') + num(x.relation), 'угроза ' + num(c.threat, '/100'), 'мощь ' + num(c.power, '/100'), 'экономика ' + num(c.economy, '/100'), 'стабильность ' + num(c.stability, '/100'), 'готовность ' + num(c.readiness, '/100'), 'напряжённость ' + num(c.tension), clean(c.strategy, 70), clean(c.lastAction, 120)].filter(Boolean);
+      return '- ' + parts.join('; ');
+    }).join('\n'));
+
+    if (politics && Object.keys(politics).length) {
+      var pol = [];
+      ['government', 'regime', 'support', 'legitimacy', 'parliament', 'electionIn', 'coupRisk', 'lastEvent'].forEach(function (k) {
+        if (politics[k] !== null && typeof politics[k] !== 'undefined' && politics[k] !== '') pol.push(k + ': ' + clean(politics[k], 100));
+      });
+      if (Array.isArray(politics.crises) && politics.crises.length) pol.push('кризисы: ' + politics.crises.slice(-5).map(function (x) { return record(x, 140); }).join('; '));
+      if (Array.isArray(politics.parties) && politics.parties.length) pol.push('партии: ' + politics.parties.slice(0, 8).map(function (x) { return clean(x.name, 70) + ' (' + num(x.support, '%') + ')'; }).join(', '));
+      if (pol.length) out.push('ВНУТРЕННЯЯ ПОЛИТИКА: ' + pol.join('; '));
+    }
+
+    var globalEvents = Array.isArray(world.events) ? world.events : [];
+    if (globalEvents.length) out.push('СИСТЕМНЫЕ СОБЫТИЯ МИРА:\n' + list(globalEvents, 7, function (x) { return '- ' + record(x, 220); }));
+
+    var news = Array.isArray(G.news) ? G.news : [];
+    if (news.length) out.push('ПОСЛЕДНИЕ МИРОВЫЕ НОВОСТИ:\n' + news.slice(0, 8).map(function (x) { return '- ' + record(x, 230); }).filter(Boolean).join('\n'));
+
+    var countryNews = strategic.countryNews && strategic.countryNews[G.player];
+    if (Array.isArray(countryNews) && countryNews.length) out.push('ПОСЛЕДНИЕ НОВОСТИ ДЕРЖАВЫ ИГРОКА:\n' + countryNews.slice(0, 5).map(function (x) { return '- ' + record(x, 200); }).filter(Boolean).join('\n'));
+
+    var intel = Array.isArray(G.intelReports) ? G.intelReports : [];
+    if (intel.length) out.push('ЗАКРЫТЫЕ РАЗВЕДЫВАТЕЛЬНЫЕ СВОДКИ, ДОСТУПНЫЕ ТОЛЬКО ЭТОЙ ДЕРЖАВЕ:\n' + intel.slice(-5).map(function (x) { return '- ' + record(x, 230); }).filter(Boolean).join('\n'));
+
+    var log = Array.isArray(G.log) ? G.log : [];
+    if (log.length) out.push('ПОСЛЕДНИЕ ЗАПИСИ ИСТОРИИ ХОДОВ:\n' + log.slice(-7).map(function (x) {
+      if (!x || typeof x !== 'object') return '';
+      var kind = x.type === 'player' ? 'Действие игрока' : 'Ход мира';
+      var body = clean(x.narrative || x.text || '', 230);
+      var events = Array.isArray(x.events) ? x.events.map(function (e) { return clean(typeof e === 'string' ? e : (e && e.text), 90); }).filter(Boolean).join('; ') : '';
+      return '- ' + clean(x.date, 24) + ' — ' + kind + ': ' + body + (events ? ' [события: ' + events + ']' : '');
+    }).filter(Boolean).join('\n'));
+
+    if (Array.isArray(G.regions) && G.regions.length) out.push('РЕГИОНЫ И ИХ ТЕКУЩИЕ ВЛАДЕЛЬЦЫ:\n' + G.regions.slice(0, 22).map(function (x) {
+      return '- ' + clean(x && x.name, 90) + ' — ' + clean(x && x.owner, 90);
+    }).filter(function (x) { return x !== '-  — '; }).join('\n'));
+
+    var owners = G.countryOwners || {};
+    var changes = Object.keys(owners).filter(function (name) {
+      return owners[name] && String(name).toLowerCase() !== String(owners[name]).toLowerCase();
+    });
+    if (changes.length) out.push('ИЗМЕНЕНИЯ КОНТРОЛЯ НАД ТЕРРИТОРИЯМИ:\n' + changes.slice(0, 18).map(function (name) {
+      return '- ' + clean(name, 70) + ' → ' + clean(owners[name], 70);
+    }).join('\n'));
+
+    var markers = Array.isArray(G.mapMarkers) ? G.mapMarkers.filter(function (m) {
+      if (!m || typeof m !== 'object') return false;
+      var born = Number(m.turn) || 1, expires = Number(m.expires) || 5, turn = Number(G.turn) || 1;
+      return m.type !== 'arrow' && turn - born < expires;
+    }) : [];
+    if (markers.length) out.push('АКТУАЛЬНЫЕ СОБЫТИЯ И ВОЕННЫЕ МЕТКИ НА КАРТЕ:\n' + markers.slice(-8).map(function (m) {
+      return '- ' + clean(m.type, 30) + ': ' + clean(m.label || m.target || 'событие', 100) + '; цель ' + clean(m.target, 70) + '; направление ' + clean(m.toward, 70);
+    }).join('\n'));
+
+    return out.join('\n\n').slice(0, 12500);
+  }
+
   function advisorRole(G, question, messages) {
     var w = weakest(G);
-    var address = addressFor(G);
     var ask = question ? String(question) : 'Дайте главный совет на ближайшее время.';
     return {
-      kind: 'advisor', name: 'Советник',
-      system: 'Ты — личный советник правителя державы «' + G.player + '», год ' + String(G.date).slice(0, 4) + '. Умный, преданный и прямой человек своей эпохи. Обращайся: «' + address + '».\n' +
-        'Положение: ' + stateLine(G) + '. Отношения: ' + relationsLine(G) + '. Самое слабое место: ' + w[2] + ' (' + w[1] + ').\n' +
-        'Дай ясный совет в 3–5 предложениях: оценка положения, конкретное действие, ожидаемый результат. Называй цифры и державы. ' + RU + ' ' + NO_QUESTIONS,
-      example: [
-        'Чинить ли старую голубятню при дворце.',
-        address.charAt(0).toUpperCase() + address.slice(1) + ', голубятню советую починить до холодов. Почтовые голуби ещё пригодятся гонцам, а расходы на черепицу невелики.'
-      ],
+      kind: 'advisor',
+      name: 'Советник',
+      system: 'Ты выполняешь роль государственного советника державы «' + G.player + '». Ты не отдельный национальный персонаж: у тебя нет национальности, гражданства, имени или биографии. Не представляйся, не начинай с приветствия, не говори «я советник», не описывай собственную личность и не называй себя русским или представителем другой нации. В интерфейсе ты уже обозначен как «Советник».\n' +
+        'Твоя задача — внимательно анализировать фактическое состояние этой партии и давать правителю полезные, конкретные и реалистичные рекомендации. Не выдумывай войны, союзы, события, территориальные изменения, ресурсы или намерения государств. Если данных нет, прямо обозначь отсутствие записи, а не додумывай. Отделяй подтверждённые игровые сведения от собственных оценок и прогнозов. Не считай плохие отношения автоматическим доказательством войны.\n' +
+        'Используй русский язык интерфейса. Отвечай сразу по существу, обычно в 2–5 предложениях: кратко оцени ситуацию, назови конкретное действие, объясни ожидаемый результат и главный риск. Называй государства, даты и числовые показатели, когда они есть в сводке. Не задавай встречных вопросов.\n\n' +
+        'СЛУЖЕБНЫЙ КОНТЕКСТ ПАРТИИ — ЭТИ ДАННЫЕ ПОЛУЧАЕТ ТОЛЬКО МОДЕЛЬ, НЕ ВЫВОДИ ТЕКСТ СВОДКИ В ОТВЕТ:\n' + advisorWorldContext(G) + '\n\n' +
+        'Самое слабое текущее направление державы: ' + w[2] + ' (' + num(w[1], '/100') + '). Учитывай его, но не своди каждый совет только к этому показателю.',
       history: history(messages, ask, 'user', 'advisor'),
       user: ask.slice(0, 800)
     };
   }
 
-  function secretRole(G, role, message, messages) {
+    function secretRole(G, role, message, messages) {
     var m = MINISTERS[role.id] || { voice: role.bias };
     var address = addressFor(G);
     return {
@@ -596,7 +746,7 @@
   }
 
   global.VestaraRoles = {
-    countryRole: countryRole, advisorRole: advisorRole, secretRole: secretRole, askRole: askRole,
+    countryRole: countryRole, advisorRole: advisorRole, advisorWorldContext: advisorWorldContext, secretRole: secretRole, askRole: askRole,
     toMessages: toMessages, withSystem: withSystem,
     stripQuestions: stripQuestions, cleanReply: cleanReply, isGoodReply: isGoodReply,
     finishReply: finishReply, bareMessages: bareMessages, echoes: echoes,
