@@ -17654,9 +17654,11 @@ sync();
     if(selected&&typeof selected.fire==='function')selected.fire('click');
   });
 
-  var lastSyncKey='',lastScenario='',lastPhase=-1;
+  var lastSyncKey='';
   function phaseForDate(scenario,date){
-    var year=Number(scenario),p=String(date||scenario+'-01').split('-'),month=Number(p[1])||1;
+    var year=Number(scenario),p=String(date||scenario+'-01').split('-'),dateYear=Number(p[0])||year,month=Number(p[1])||1;
+    if(dateYear>year)return year===1914||year===1945?2:(year===1936?1:0);
+    if(dateYear<year)return 0;
     if(year===1914)return month>=12?2:(month>=9?1:0);
     if(year===1936)return month>=11?1:0;
     if(year===1945)return month>=9?2:(month>=4?1:0);
@@ -17751,7 +17753,7 @@ sync();
             function applyPhase(){
               var active=win.__map;
               if(!active)return;
-              var desired=Math.max(0,Math.min(active.lbs?active.lbs.length:2,Number(data.phase)||0));
+              var desired=Math.max(0,Math.min(2,Number(data.phase)||0));
               if(active.st&&active.st.year===Number(data.year)&&active.st.phase!==desired){
                 try{
                   var nav=win.document.querySelector('#root nav'),row=nav&&nav.firstElementChild,button=row&&row.children[desired];
