@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const root = path.join(__dirname, '..');
+const root = __dirname;
 const three = fs.readFileSync(path.join(root, 'three.min.js'), 'utf8');
 const world = fs.readFileSync(path.join(root, 'world3d.js'), 'utf8');
 const context = {
