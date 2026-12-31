@@ -2765,6 +2765,15 @@
    box-shadow:0 0 0 3px rgba(243,213,126,.25),0 1px 6px rgba(0,0,0,.8);
   
 }
+ .city-marker.admin-center {
+   width:8px;
+   height:8px;
+   background:#d8e2ee;
+   border:1.5px solid #53677b;
+   transform:rotate(45deg);
+   border-radius:1px;
+   box-shadow:0 0 0 2px rgba(216,226,238,.18),0 1px 4px rgba(0,0,0,.75);
+ }
  .city-label {
    background:rgba(13,19,31,.9) !important;
    color:#f6f2e4 !important;
@@ -4349,7 +4358,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <section id="main">
       <div id="map-container" class="vestara-classic-map">
         <div id="map"></div>
-        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20261231-5" loading="lazy" allow="fullscreen"></iframe>
+        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20261231-6" loading="lazy" allow="fullscreen"></iframe>
         <button id="vestara3d-map-toggle" type="button">Карта: 3D</button>
         <div id="map-status">Карта загружается…</div>
         <button id="btn-clear-markers" title="Очистить метки на карте">🧹 Метки</button>
@@ -4939,13 +4948,15 @@ var SECRET_ROLES = [
 var CITY_MIN_ZOOM = 3; // столицы видны раньше; остальные города — ещё на уровень ближе
 var CITIES_DATA = {
   "Abkhazia":[
-    {name:"Сухум",lat:43.001,lng:41.023,capital:true},
+    {name:"Сухум",lat:43.001,lng:41.023,capital:true,capitalScenarios:["2024"],adminCenterScenarios:["1936","1945"],
+      labels:{"2024":"Сухум · столица де-факто","1936":"Сухум · центр Абхазской АССР","1945":"Сухум · центр Абхазской АССР"}},
     {name:"Гагра",lat:43.294,lng:40.267},{name:"Пицунда",lat:43.160,lng:40.340},
     {name:"Гудаута",lat:43.105,lng:40.620},{name:"Очамчира",lat:42.712,lng:41.468},
     {name:"Ткуарчал",lat:42.832,lng:41.703},{name:"Гал",lat:42.628,lng:41.735}
   ],
   "South Ossetia":[
-    {name:"Цхинвал",lat:42.226,lng:43.967,capital:true},
+    {name:"Цхинвал",lat:42.226,lng:43.967,capital:true,capitalScenarios:["2024"],adminCenterScenarios:["1936","1945"],
+      labels:{"2024":"Цхинвал · столица де-факто","1936":"Цхинвал · центр Юго-Осетинской АО","1945":"Цхинвал · центр Юго-Осетинской АО"}},
     {name:"Джава",lat:42.400,lng:43.930},{name:"Ленингор",lat:42.133,lng:44.483}
   ],
   "Transnistria":[
@@ -5347,19 +5358,23 @@ function updateCitiesOnZoom() {
     var list = CITIES_DATA[countryEn];
     for (var i = 0; i < list.length; i++) {
       var city = list[i];
-      if (!showAll && !city.capital) continue;
+      var scenario = String(G && G.scenario || '');
+      var isCap = !!city.capital && (!Array.isArray(city.capitalScenarios) || city.capitalScenarios.indexOf(scenario) !== -1);
+      var isAdminCenter = Array.isArray(city.adminCenterScenarios) && city.adminCenterScenarios.indexOf(scenario) !== -1;
+      if (!showAll && !isCap && !isAdminCenter) continue;
       if (!bounds.contains([city.lat, city.lng])) continue;
 
-      var isCap = !!city.capital;
-      var size = isCap ? 10 : 6;
+      var markerClass = isCap ? ' capital' : (isAdminCenter ? ' admin-center' : '');
+      var size = isCap ? 10 : (isAdminCenter ? 8 : 6);
       var icon = L.divIcon({
-        html: '<div class="city-marker' + (isCap ? ' capital' : '') + '"></div>',
+        html: '<div class="city-marker' + markerClass + '"></div>',
         className: 'city-marker-wrapper',
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2]
       });
       var marker = L.marker([city.lat, city.lng], { icon: icon, zIndexOffset: 400 });
-      marker.bindTooltip(city.name, {
+      var tooltip = city.labels && city.labels[scenario] ? city.labels[scenario] : city.name;
+      marker.bindTooltip(tooltip, {
         permanent: true,
         direction: 'right',
         offset: [6, 0],
