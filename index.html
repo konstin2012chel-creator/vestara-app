@@ -10952,9 +10952,12 @@ var PAX_FLAG_SVG={
  'south-ossetia':'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><rect y="6.67" width="30" height="6.66" fill="#d62828"/><rect y="13.33" width="30" height="6.67" fill="#f4c20d"/></svg>',
  'transnistria':'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20"><rect width="30" height="20" fill="#d1202f"/><rect y="7.5" width="30" height="5" fill="#1a8a3b"/><polygon points="5.00,1.40 5.69,3.05 7.47,3.20 6.11,4.36 6.53,6.10 5.00,5.17 3.47,6.10 3.89,4.36 2.53,3.20 4.31,3.05" fill="#f2c200"/></svg>',
  'neutral':'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20"><rect width="30" height="20" fill="#2a3550"/><path d="M8 3v14" stroke="#9fb0cc" stroke-width="1.2"/><path d="M8.6 3.6h13l-2.6 3.4 2.6 3.4h-13z" fill="#9fb0cc"/></svg>'};
+PAX_FLAG_SVG.ab=PAX_FLAG_SVG.abkhazia;
+PAX_FLAG_SVG.os=PAX_FLAG_SVG['south-ossetia'];
+PAX_FLAG_SVG.pm=PAX_FLAG_SVG.transnistria;
 var PAX_FLAG_CUSTOM={'German Empire':'de-empire','Германская империя':'de-empire','Austria-Hungary':'at-hu','Австро-Венгрия':'at-hu','Ottoman Empire':'ottoman','Османская империя':'ottoman',
  'Soviet Union':'ussr','USSR':'ussr','СССР':'ussr','Soviet Zone':'ussr','Soviet Occupation Zone':'ussr','Yugoslavia':'yu','Югославия':'yu','Czechoslovakia':'cs','Чехословакия':'cs',
- 'East Germany':'ddr','ГДР':'ddr','Abkhazia':'abkhazia','Абхазия':'abkhazia','South Ossetia':'south-ossetia','Южная Осетия':'south-ossetia','Transnistria':'transnistria','Приднестровье':'transnistria','Russian Empire':'ru','Российская империя':'ru','British Empire':'gb','Британская империя':'gb'};
+ 'East Germany':'ddr','ГДР':'ddr','Abkhazia':'ab','Абхазия':'ab','South Ossetia':'os','Южная Осетия':'os','Transnistria':'pm','Приднестровье':'pm','Russian Empire':'ru','Российская империя':'ru','British Empire':'gb','Британская империя':'gb'};
 function paxSvgUri(k){return 'data:image/svg+xml;utf8,'+encodeURIComponent(PAX_FLAG_SVG[k])}
 function paxFlagCode(en,ru){var e=paxCountryFlagCodes[en]||paxCountryFlagCodes[ru]||'';var o='';
   var cp=Array.from(e).map(function(c){return c.codePointAt(0)}).filter(function(n){return n>=0x1F1E6&&n<=0x1F1FF});
