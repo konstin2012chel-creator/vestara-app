@@ -4349,7 +4349,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <section id="main">
       <div id="map-container" class="vestara-classic-map">
         <div id="map"></div>
-        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20261231-4" loading="lazy" allow="fullscreen"></iframe>
+        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20261231-5" loading="lazy" allow="fullscreen"></iframe>
         <button id="vestara3d-map-toggle" type="button">Карта: 3D</button>
         <div id="map-status">Карта загружается…</div>
         <button id="btn-clear-markers" title="Очистить метки на карте">🧹 Метки</button>
@@ -17750,7 +17750,14 @@ sync();
     if(!/^(1914|1936|1945|2024)$/.test(scenario))return;
     var date=String(G.date||scenario+'-01'),phase=phaseForDate(scenario,date),events=collectMapEvents(scenario,date),warsEnabled=scenario!=='2024';
     var key=scenario+'|'+date+'|'+String(G.turn||0)+'|'+String(warsEnabled)+'|'+JSON.stringify(events);
-    if(key===lastSyncKey)return;
+    var childHash='',childMap=null,alreadyApplied=false;
+    try{
+      childHash=String(frame.contentWindow.location.hash||'');
+      childMap=frame.contentWindow.__map||null;
+      alreadyApplied=!!(childMap&&childMap.st&&childMap.st.year===Number(scenario)&&childMap.st.phase===phase&&childMap.st.war===warsEnabled&&childHash==='#'+scenario+'-'+(phase+1));
+    }catch(e){}
+    window.__vestaraMapSyncStatus={scenario:scenario,phase:phase,childHash:childHash,childYear:childMap&&childMap.st?childMap.st.year:null,alreadyApplied:alreadyApplied};
+    if(key===lastSyncKey&&alreadyApplied)return;
     lastSyncKey=key;
     try{frame.contentWindow.postMessage({type:'vestara-map-set-year',year:Number(scenario)},'*');frame.contentWindow.postMessage({type:'vestara-map-sync',year:Number(scenario),date:date,phase:phase,events:events,frontlines:[],warsEnabled:warsEnabled},'*')}catch(e){}
   }
