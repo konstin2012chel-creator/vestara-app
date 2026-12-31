@@ -102,9 +102,21 @@ test('3D СВО: линия фронта построена по геометр�
   });
 });
 
-test('PWA cache version is bumped for new map settings', () => {
+test('3D карта: Абхазия и Южная Осетия имеют отдельные видимые контуры и подписи', () => {
+  const bridgeStart=html.indexOf('<script id="vestara3d-map-bridge">');
+  const bridgeEnd=html.indexOf('</script>',bridgeStart);
+  const bridge=html.slice(bridgeStart,bridgeEnd);
+  if(!bridge.includes("name:'АБХАЗИЯ'")||!bridge.includes("name:'ЮЖНАЯ ОСЕТИЯ'")) throw new Error('не найдены подписи обеих территорий');
+  if(!bridge.includes('projectGeo')||!bridge.includes("ctx.strokeStyle='rgba(239,211,157,.98)'")) throw new Error('нет проецируемой обводки административных контуров');
+  if(!bridge.includes("ctx.fillStyle='rgba(222,194,139,.055)'")) throw new Error('нет мягкой заливки территорий');
+  const regionBlock=bridge.slice(bridge.indexOf('var regions=['),bridge.indexOf('];',bridge.indexOf('var regions=[')));
+  const polygons=(regionBlock.match(/points:\\[\\[/g)||[]).length;
+  if(polygons!==2) throw new Error('ожидались два независимых полигона');
+});
+
+test('PWA cache version is bumped for Caucasus map outlines', () => {
   const sw=fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if(!sw.includes("const CACHE='vestara-v15';")) throw new Error('PWA cache не обновлён до v15');
+  if(!sw.includes("const CACHE='vestara-v16';")) throw new Error('PWA cache не обновлён до v16');
 });
 
 process.exit(failed ? 1 : 0);
