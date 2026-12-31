@@ -86,9 +86,11 @@ test('2024: три замкнутые территории имеют корре
   const geo=JSON.parse(fs.readFileSync(path.join(root,'caucasus-regions-2024.geojson'),'utf8'));
   if(!Array.isArray(geo.features)||geo.features.length!==3) throw new Error('ожидались три полигона');
   const expected=['Абхазия','Южная Осетия','Приднестровье'];
+  const expectedColors=['#1f9e6b','#c9623a','#b0457f'];
   geo.features.forEach((f,i)=>{
     const p=f.properties||{},ring=f.geometry&&f.geometry.coordinates&&f.geometry.coordinates[0];
     if(p.name_ru!==expected[i]||p.admin_level!==3||p.boundary!=='administrative'||p.disputed!==true) throw new Error('неверные свойства региона: '+p.name_ru);
+    if(p.color!==expectedColors[i])throw new Error('нет отдельного цвета страны: '+p.name_ru);
     if(!Array.isArray(ring)||(i<2?ring.length<100:(ring.length<60||ring.length>120))) throw new Error('неверная детализация геометрии: '+p.name_ru);
     const first=ring[0],last=ring[ring.length-1];
     if(first[0]!==last[0]||first[1]!==last[1]) throw new Error('полигон не замкнут: '+p.name_ru);
@@ -120,8 +122,10 @@ test('три территории зарегистрированы как пол
     if(!states.includes(name)||!states.includes(english[i]))throw new Error('нет записи в страновом реестре: '+name);
   });
   const flagCodes=['ab','os','pm'];
-  flagCodes.forEach(code=>{
+  const colors=['#1f9e6b','#c9623a','#b0457f'];
+  flagCodes.forEach((code,i)=>{
     if(!html.includes('PAX_FLAG_SVG.'+code+'=')||!flags.includes("':'"+code+"'"))throw new Error('нет двухбуквенного кода флага: '+code);
+    if(!states.includes("flagCode:'"+code+"'")||!states.includes("color:'"+colors[i]+"'"))throw new Error('в страновом реестре нет кода/цвета: '+code);
   });
   if(!ensure.includes('G.relations=G.relations||{}')||!ensure.includes('G.countryOwners=G.countryOwners||{}')||!ensure.includes('STATE_DEFS.forEach'))throw new Error('старые сохранения не инициализируют отношения и владельцев');
   if(!html.includes("className:'country-label'")||!html.includes('pax-label-me'))throw new Error('2D-подпись не использует общий класс/класс игрока');
