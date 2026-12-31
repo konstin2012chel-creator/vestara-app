@@ -107,6 +107,24 @@ test('2024: три замкнутые территории имеют корре
   if(pmr.capital_coordinates[0]!==29.6362||pmr.capital_coordinates[1]!==46.8403) throw new Error('неверные координаты Тирасполя');
 });
 
+test('столицы трёх государств включены в обычный список городов 2024', () => {
+  const cities=html.slice(html.indexOf('var CITIES_DATA'),html.indexOf('for (var c in CITIES_DATA)'));
+  for(const name of ['Сухум','Цхинвал','Тирасполь']){
+    const start=cities.indexOf('name:"'+name+'"');
+    if(start<0)throw new Error('нет города '+name);
+    const entry=cities.slice(start,cities.indexOf('}',start)+1);
+    if(!entry.includes('capital:true')||!entry.includes('capitalScenarios:["2024"]'))throw new Error('город не настроен как столица 2024: '+name);
+  }
+  if(cities.includes('столица де-факто'))throw new Error('в подписи города остался суффикс столицы');
+});
+test('подписи территорий используют общий класс и общий алгоритм коллизий', () => {
+  if(!html.includes("className:'country-label'"))throw new Error('не используется общий класс country-label');
+  if(!html.includes('props.label_coordinates')||!html.includes('layer.getBounds().getCenter()'))throw new Error('нет общего позиционирования страновых подписей');
+  if(!html.includes('pax-label-me'))throw new Error('нет подсветки страны игрока');
+  if(!html.includes('pax-label-overlap'))throw new Error('нет общей логики коллизий подписей');
+  if(html.includes('PAX_STATE'))throw new Error('осталась специальная ветка рендера PAX_STATE');
+  if(!html.includes('font-size: var(--pax-country-label-size, 13px)'))throw new Error('размер страновой подписи изменён');
+});
 test('три территории зарегистрированы как полноценные игровые страны 2024', () => {
   const names=['Абхазия','Южная Осетия','Приднестровье'];
   const english=['Abkhazia','South Ossetia','Transnistria'];
