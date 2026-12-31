@@ -295,8 +295,8 @@
 
 /* При небольшом пересечении подпись сначала ужимается, а не исчезает. */
 #map .country-label.pax-label-compact {
-  font-size: var(--pax-country-label-size, 13px) !important;
-  letter-spacing: .16em !important;
+  font-size: calc(var(--pax-country-label-size, 12px) * .82) !important;
+  letter-spacing: .015em !important;
 }
 
 /* Автоматическое устранение пересечений подписей стран */ #map .country-label.pax-label-overlap {
