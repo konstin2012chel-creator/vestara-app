@@ -1,7 +1,7 @@
 // Регрессионный тест: renderLog не должен пропускать HTML из ответа ИИ.
 // Запуск: node tests/renderlog-xss.test.js
 const fs = require('fs'), path = require('path');
-const s = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const s = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const i = s.indexOf('function renderLog(entry){'), j = s.indexOf('function ensureIntelReports');
 if (i < 0 || j < 0) { console.error('FAIL: renderLog не найден'); process.exit(2); }
 const escapeHtml = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
