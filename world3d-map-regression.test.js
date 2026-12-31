@@ -84,9 +84,12 @@ test('2024: три замкнутые территории имеют корре
   if(!renderer.includes('terrain.paint')||!renderer.includes('map.labels')) throw new Error('нет интеграции с текстурами стран и общими подписями 3D-карты');
   if(!renderer.includes('s: 900')||!renderer.includes('p: 900000 - i'))throw new Error('подписи территорий не используют размер и приоритет обычных стран');
   if(!renderer.includes("k: 'ct'")||!renderer.includes('capital_coordinates'))throw new Error('столицы не добавляются как обычные городские маркеры');
-  if(!renderer.includes("rgba(8, 13, 28, 0.78)"))throw new Error('граница не соответствует обычной страновой границе');
-  if(renderer.includes('setLineDash'))throw new Error('обнаружена пунктирная граница');
-  if(!html.includes('fillColor: fillCol')||!html.includes('color: bc'))throw new Error('территории не используют стандартную функцию стиля стран');
+  if(renderer.includes('strokeStyle')||renderer.includes('context.stroke'))throw new Error('3D-рендерер рисует видимую границу территории');
+  if(!html.includes('PAX_FILL_ONLY:true'))throw new Error('для трёх территорий не включён режим невидимой границы');
+  if(!html.includes('style.stroke=false;style.weight=0;style.opacity=0;style.color=\'transparent\''))throw new Error('2D-полигон сохраняет видимую границу');
+  if(!html.includes('style.fillOpacity'))throw new Error('не сохраняется стандартная непрозрачность заливки стран');
+  if(!html.includes('if(!props.PAX_FILL_ONLY)'))throw new Error('наведение может включить обводку территории');
+  if(!renderer.includes('context.globalAlpha = 0.88'))throw new Error('3D-заливка не использует стандартную непрозрачность страны');
   if(!bridge.includes('geometryContains(feature.geometry,lon,lat)')) throw new Error('клик 3D-карты не передаётся в общий слой стран');
   const geo=JSON.parse(fs.readFileSync(path.join(root,'caucasus-regions-2024.geojson'),'utf8'));
   if(!Array.isArray(geo.features)||geo.features.length!==3) throw new Error('ожидались три полигона');
