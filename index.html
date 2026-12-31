@@ -9260,7 +9260,14 @@ function initMap(geojson){
   }
 
   geoLayer = L.geoJSON(geojson, {
-    style: featureStyle,
+    style: function(feature){
+      var style=featureStyle(feature),props=feature&&feature.properties||{};
+      if(props.PAX_FILL_ONLY){
+        // Заливка наследует рассчитанную игрой непрозрачность; сама граница полностью отключена.
+        style.stroke=false;style.weight=0;style.opacity=0;style.color='transparent';
+      }
+      return style;
+    },
     onEachFeature: function(feature, layer){
       var props = feature.properties || {};
       var en = String(props.NAME || props.name || props.NAME_EN || props.admin || props.ADMIN || '').trim();
@@ -9277,8 +9284,10 @@ function initMap(geojson){
         if(isPlayer)tooltip.on('add',function(){var el=tooltip.getElement();if(el)el.classList.add('pax-label-me');});
         layer.bindTooltip(tooltip);
       }
-      layer.on('mouseover', function(){ try { this.setStyle({ fillOpacity:1, color:'#ffffff', weight:1.6 }); this.bringToFront(); } catch(e){} });
-      layer.on('mouseout', function(){ try { this.setStyle(featureStyle(feature)); } catch(e){} });
+      if(!props.PAX_FILL_ONLY){
+        layer.on('mouseover', function(){ try { this.setStyle({ fillOpacity:1, color:'#ffffff', weight:1.6 }); this.bringToFront(); } catch(e){} });
+        layer.on('mouseout', function(){ try { this.setStyle(featureStyle(feature)); } catch(e){} });
+      }
     }
   }).addTo(map);
 
@@ -11611,7 +11620,7 @@ function stateFeatures(g){
       NAME:d.en,NAME_EN:d.en,ADMIN:d.en,SOVEREIGNT:d.en,
       name_ru:d.ru,flagCode:d.flagCode,color:d.color,disputed:true,admin_level:3,boundary:'administrative',
       capital:d.capital,capital_coordinates:d.capital_coordinates.slice(),
-      label_coordinates:d.label_coordinates.slice(),source:d.source
+      label_coordinates:d.label_coordinates.slice(),source:d.source,PAX_FILL_ONLY:true
     }));
   });
   ['Georgia','Moldova'].forEach(function(h){
