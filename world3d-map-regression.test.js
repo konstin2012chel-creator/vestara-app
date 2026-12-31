@@ -90,6 +90,8 @@ test('2024: три замкнутые территории имеют корре
   if(!html.includes('fillOpacity: fo'))throw new Error('не найдена стандартная непрозрачность заливки стран');
   if(!html.includes('if(!props.PAX_FILL_ONLY)'))throw new Error('наведение может включить обводку территории');
   if(!renderer.includes('context.globalAlpha = 0.88'))throw new Error('3D-заливка не использует стандартную непрозрачность страны');
+  if(!renderer.includes("var hidden = { Abkhazia: true, 'South Ossetia': true }"))throw new Error('Абхазия и Южная Осетия не исключены из 3D beta-карты');
+  if(!renderer.includes('properties.name_ru !== \'Абхазия\' && properties.name_ru !== \'Южная Осетия\''))throw new Error('фильтр 3D-карты не учитывает русские названия территорий');
   if(!bridge.includes('geometryContains(feature.geometry,lon,lat)')) throw new Error('клик 3D-карты не передаётся в общий слой стран');
   const geo=JSON.parse(fs.readFileSync(path.join(root,'caucasus-regions-2024.geojson'),'utf8'));
   if(!Array.isArray(geo.features)||geo.features.length!==3) throw new Error('ожидались три полигона');
