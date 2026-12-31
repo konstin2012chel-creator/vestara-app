@@ -12527,7 +12527,7 @@ var TESTS=[
    return p.length?p:null;}},
  {name:'Карта 2024: Абхазия, Юж. Осетия, Приднестровье и занятые территории',sev:'warn',fn:function(){
     if(!gameOn()||G.scenario!=='2024'||!window.geoLayer)return null;
-    var st=0,oc=0;geoLayer.eachLayer(function(l){var p=l.feature&&l.feature.properties||{};if(p.PAX_STATE)st++;if(p.PAX_OVERLAY==='occupied')oc++;});
+    var st=0,oc=0;geoLayer.eachLayer(function(l){var p=l.feature&&l.feature.properties||{},name=String(p.NAME||p.NAME_EN||'');if(name==='Abkhazia'||name==='South Ossetia'||name==='Transnistria')st++;if(p.PAX_OVERLAY==='occupied')oc++;});
     if(st===0&&oc===0)return null; // контуры отключены намеренно
     var p=[];if(st<3)p.push('Государств на карте '+st+' из 3 (Абхазия, Юж. Осетия, Приднестровье)');if(oc<1)p.push('Нет территорий под контролем РФ');
     return p.length?p:null;}},
