@@ -85,38 +85,47 @@ test('2D-карта по умолчанию, 3D доступна в настро
   if (!html.includes("localStorage.setItem(MAP_MODE_KEY,next)")) throw new Error('режим карты не сохраняется');
 });
 
-test('2024 СВО: слой боевых действий активен и снимок меняется в декабре', () => {
-  if (!html.includes('if(year===2024)return month>=12?1:0;')) throw new Error('не переключается июльский/декабрьский снимок');
-  if (!html.includes('warsEnabled=true;') || html.includes("warsEnabled=!(scenario==='2024'&&date<'2024-07')")) throw new Error('слой войны отключён на ранних датах 2024');
-  if (!html.includes("frontlines:scenario==='2024'?(FRONTLINES_2024[phase]||[]):[]")) throw new Error('линия фронта не отправляется в 3D-карту');
+test('2024: красная линия фронта не передаётся и слой войны выключен', () => {
+  if (!html.includes("warsEnabled=scenario!=='2024'")) throw new Error('слой войны должен быть выключен в сценарии 2024');
+  if (!html.includes('frontlines:[]')) throw new Error('координаты фронта продолжают передаваться в 3D');
+  if (!html.includes('Линии фронта поверх рельефа отключены')) throw new Error('нет явного отключения рисования линии фронта');
+  if (html.includes("drawStroke('#ff4b52',3.1)")) throw new Error('найден старый красный stroke фронта');
 });
 
-test('3D СВО: линия фронта построена по геометрии DeepState', () => {
-  if (!html.includes('vestara-svo-frontline-overlay') || !html.includes('#ff4b52')) throw new Error('нет слоя красной линии фронта');
-  const dsStart=map3d.indexOf("DS='")+4, dsEnd=map3d.indexOf("',Ys=Math.PI/180",dsStart);
-  if(dsStart<4||dsEnd<0) throw new Error('данные DeepState не найдены');
-  const data=JSON.parse(map3d.slice(dsStart,dsEnd));
-  ['0','1'].forEach(phase=>{
-    const f=data.war&&data.war['2024']&&data.war['2024'][phase];
-    if(!f||!Array.isArray(f.fr)||!f.fr.length||!f.b) throw new Error('нет линии или зон для 2024-'+phase);
-  });
-});
-
-test('3D карта: Абхазия и Южная Осетия имеют отдельные видимые контуры и подписи', () => {
+test('3D карта: OSM GeoJSON содержит два замкнутых полигона и столицы внутри', () => {
   const bridgeStart=html.indexOf('<script id="vestara3d-map-bridge">');
   const bridgeEnd=html.indexOf('</script>',bridgeStart);
   const bridge=html.slice(bridgeStart,bridgeEnd);
-  if(!bridge.includes("name:'АБХАЗИЯ'")||!bridge.includes("name:'ЮЖНАЯ ОСЕТИЯ'")) throw new Error('не найдены подписи обеих территорий');
-  if(!bridge.includes('projectGeo')||!bridge.includes("ctx.strokeStyle='rgba(239,211,157,.98)'")) throw new Error('нет проецируемой обводки административных контуров');
-  if(!bridge.includes("ctx.fillStyle='rgba(222,194,139,.055)'")) throw new Error('нет мягкой заливки территорий');
-  const regionBlock=bridge.slice(bridge.indexOf('var regions=['),bridge.indexOf('];',bridge.indexOf('var regions=[')));
-  const polygons=regionBlock.split('points:['+'[').length-1;
-  if(polygons!==2) throw new Error('ожидались два независимых полигона');
+  if(!bridge.includes('caucasus-regions-2024.geojson')) throw new Error('3D мост не загружает точный GeoJSON Кавказа');
+  if(!bridge.includes('Number(st.year)===2024')) throw new Error('современные контуры рисуются не только в 2024');
+  const geo=JSON.parse(fs.readFileSync(path.join(root,'caucasus-regions-2024.geojson'),'utf8'));
+  if(!Array.isArray(geo.features)||geo.features.length!==2) throw new Error('ожидались ровно два полигона');
+  const expected=['Абхазия','Южная Осетия'];
+  geo.features.forEach((f,i)=>{
+    const p=f.properties||{},ring=f.geometry&&f.geometry.coordinates&&f.geometry.coordinates[0];
+    if(p.name_ru!==expected[i]||p.admin_level!==3) throw new Error('неверный регион или admin_level: '+p.name_ru);
+    if(!Array.isArray(ring)||ring.length<100) throw new Error('недостаточно детализированная геометрия: '+p.name_ru);
+    const first=ring[0],last=ring[ring.length-1];
+    if(first[0]!==last[0]||first[1]!==last[1]) throw new Error('полигон не замкнут: '+p.name_ru);
+    const point=p.capital_coordinates;let inside=false;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const a=ring[i],b=ring[j];
+      if(((a[1]>point[1])!==(b[1]>point[1]))&&(point[0]<(b[0]-a[0])*(point[1]-a[1])/(b[1]-a[1])+a[0]))inside=!inside;
+    }
+    if(!inside)throw new Error('координаты столицы вне полигона: '+p.name_ru);
+  });
+});
+
+test('статус Сухума и Цхинвала зависит от исторического сценария', () => {
+  if(!html.includes('capitalScenarios:["2024"]')) throw new Error('столицы де-факто не ограничены сценарием 2024');
+  if(!html.includes('adminCenterScenarios:["1936","1945"]')) throw new Error('административные центры не настроены для 1936/1945');
+  if(!html.includes("city.capitalScenarios.indexOf(scenario) !== -1")) throw new Error('маркер столицы не учитывает эпоху');
+  if(!html.includes("city.adminCenterScenarios.indexOf(scenario) !== -1")) throw new Error('административный центр не учитывает эпоху');
 });
 
 test('PWA cache version is bumped for Caucasus map outlines', () => {
   const sw=fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if(!sw.includes("const CACHE='vestara-v16';")) throw new Error('PWA cache не обновлён до v16');
+  if(!sw.includes("const CACHE='vestara-v21';")) throw new Error('PWA cache не обновлён до v21');
 });
 
 process.exit(failed ? 1 : 0);
