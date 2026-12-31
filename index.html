@@ -11399,12 +11399,8 @@ getOwnerForCountry=function(en,props){
    Если загрузка не удалась — работают нарисованные вручную контуры (точность ~10–20 км). */
 function ring(a){return [a.concat([a[0]])];}
 var SHOW_2024_OVERLAYS=true; // false — выключить все контуры 2024
-var OVERLAYS=[
- {name:'Abkhazia',kind:'de-facto',poly:[[40.012,43.409],[40.060,43.455],[40.105,43.515],[40.175,43.570],[40.30,43.595],[40.50,43.585],[40.75,43.560],[41.00,43.510],[41.25,43.440],[41.50,43.385],[41.75,43.330],[41.88,43.265],[42.00,43.15],[42.15,43.05],[42.25,42.92],[42.12,42.80],[42.02,42.70],[41.90,42.62],[41.75,42.52],[41.60,42.42],[41.545,42.38],[41.50,42.50],[41.47,42.71],[41.30,42.85],[41.02,43.00],[40.82,43.09],[40.62,43.11],[40.34,43.17],[40.27,43.29]]},
- {name:'South Ossetia',kind:'de-facto',poly:[[43.62,42.58],[43.75,42.67],[43.85,42.72],[44.15,42.76],[44.45,42.72],[44.70,42.55],[44.72,42.33],[44.66,42.12],[44.55,42.02],[44.35,42.06],[44.15,42.10],[43.98,42.12],[43.85,42.18],[43.78,42.30],[43.60,42.40],[43.55,42.50]]},
- {name:'Transnistria',kind:'de-facto',poly:[[28.66,48.22],[28.78,48.25],[28.97,48.15],[29.12,47.95],[29.25,47.70],[29.35,47.50],[29.50,47.25],[29.62,47.05],[29.80,46.95],[29.95,46.85],[30.05,46.70],[30.12,46.58],[29.95,46.50],[29.80,46.58],[29.70,46.72],[29.60,46.80],[29.47,46.78],[29.40,46.90],[29.33,47.05],[29.22,47.20],[29.13,47.40],[29.05,47.60],[28.95,47.77],[28.78,47.90],[28.68,48.03]]}
-];
-Object.assign(RU_NAMES,{'Abkhazia':'Абхазия','South Ossetia':'Южная Осетия','Transnistria':'Приднестровье'});
+var OVERLAYS=[];
+// Disputed regions intentionally omitted from the 2024 map.
 var FRONT=[[31.95,46.38],[32.35,46.55],[32.75,46.62],[32.85,46.72],[33.37,46.77],[33.80,47.15],[34.20,47.45],[34.60,47.55],[35.00,47.65],[35.45,47.62],[35.75,47.55],[35.85,47.40],[36.25,47.42],[36.60,47.80],[36.85,47.85],[37.20,47.82],[37.50,47.95],[37.65,48.22],[37.95,48.45],[37.95,48.60],[38.25,48.75],[38.25,48.90],[37.95,49.00],[37.95,49.25],[37.85,49.45],[37.85,49.78]];
 var FRONT_BORDER=[[38.30,49.82],[39.30,49.75],[40.10,49.60],[40.20,49.10],[40.05,48.70],[39.85,48.35],[39.75,47.85],[38.95,47.50],[38.40,47.10],[37.55,47.05],[36.80,46.68],[36.20,46.60],[35.35,46.40],[34.80,46.15],[34.20,46.08],[33.20,46.12],[32.90,46.10],[32.30,46.28]];
 var CRIMEA_POLY=[[33.6,46.15],[34.4,46.05],[35.0,45.7],[35.4,45.45],[36.0,45.4],[36.55,45.4],[36.6,45.25],[36.4,45.05],[35.5,44.95],[34.9,44.65],[34.4,44.5],[33.7,44.4],[33.4,44.6],[33.0,44.9],[32.6,45.35],[32.9,45.7],[33.3,46.0]];
@@ -11429,11 +11425,7 @@ function occupiedFeatures(g){
   ];
 }
 
-var STATE_DEFS=[
-  {en:'Abkhazia',ru:'Абхазия',host:'Georgia'},
-  {en:'South Ossetia',ru:'Южная Осетия',host:'Georgia'},
-  {en:'Transnistria',ru:'Приднестровье',host:'Moldova'}
-];
+var STATE_DEFS=[];
 var GEO_KEY='paxai_geo2024_v1', GEO_TTL=60*864e5;
 var NE_URLS=[
   'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_disputed_areas.geojson',
@@ -11489,25 +11481,7 @@ function geoSave(){
   try{localStorage.setItem(GEO_KEY,JSON.stringify({v:1,t:GEO.stamp,states:GEO.states,front:GEO.front}));}
   catch(e){console.warn('[PAX] кэш карты 2024 не сохранён',e);}
 }
-function fetchStates(){
-  return firstJson(NE_URLS).then(function(j){
-    var out={},n=0;
-    (j.features||[]).forEach(function(f){
-      var p=f.properties||{},nm=p.NAME_EN||p.BRK_NAME;
-      STATE_DEFS.forEach(function(d){
-        if(nm===d.en&&!out[d.en]&&f.geometry&&/Polygon/.test(f.geometry.type)){out[d.en]=geomOf(f.geometry);n++;}
-      });
-    });
-    if(!n)throw new Error('Natural Earth: нужных полигонов нет');
-    return out;
-  }).catch(function(e){console.warn('[PAX] Natural Earth (спорные территории) не загружен',e);return {};})
-  .then(function(out){
-    if(out.Abkhazia)return out;
-    return getJson(WOF_ABKHAZIA).then(function(f){
-      var g=geomOf(f);if(g)out.Abkhazia=g;return out;
-    }).catch(function(e){console.warn('[PAX] Who\'s On First (Абхазия) не загружен',e);return out;});
-  });
-}
+function fetchStates(){ return Promise.resolve({}); }
 function fetchFront(){
   var cands=[];
   DS_DATES.forEach(function(d){cands.push({date:d,url:DS_RAW+d+'.geojson'});});
@@ -11616,12 +11590,8 @@ function applyOverlays(g){
   g.features=g.features.concat(st,fr);
 }
 window.paxMap2024Note=function(){
-  var a=LAST.statesReal===3?'Абхазия, Южная Осетия и Приднестровье — отдельные государства, контуры Natural Earth 10m (вычтены из Грузии и Молдовы).'
-       :LAST.statesReal>0?'Абхазия, Южная Осетия и Приднестровье — отдельные государства; часть контуров из Natural Earth 10m, остальные нарисованы вручную (точность ~10–20 км).'
-       :'Абхазия, Южная Осетия и Приднестровье — отдельные государства; контуры нарисованы вручную (точность ~10–20 км).';
-  var b=LAST.frontReal?'Территории под контролем РФ — полигон DeepState на '+LAST.frontDate+' (это не январь 2024: открытых данных на январь 2024 нет), обрезан по береговой линии Украины.'
-       :'Территории под контролем РФ — линия фронта нарисована вручную (точность ~10–20 км).';
-  return '2024 · Natural Earth 10m. '+a+' '+b;
+  var b=LAST.frontReal?'линия контроля по данным DeepState на '+LAST.frontDate:'линия контроля СВО по встроенной схеме';
+  return '2024 · Карта СВО: '+b+'.';
 };
 // старые сохранения 2024: добавить новые страны в отношения и владельцев
 function ensureStates(){
@@ -12490,12 +12460,10 @@ var TESTS=[
    if(d.count<rule.minDependents)p.push('Привязано зависимых территорий: '+d.count+' (ожидалось не меньше '+rule.minDependents+'). Возможно, в данных CShapes нет поля owner.');
    d.bad.slice(0,15).forEach(function(x){p.push(x);});
    return p.length?p:null;}},
- {name:'Карта 2024: Абхазия, Юж. Осетия, Приднестровье и занятые территории',sev:'warn',fn:function(){
+ {name:'Карта СВО 2024: линия контроля',sev:'warn',fn:function(){
     if(!gameOn()||G.scenario!=='2024'||!window.geoLayer)return null;
-    var st=0,oc=0;geoLayer.eachLayer(function(l){var p=l.feature&&l.feature.properties||{};if(p.PAX_STATE)st++;if(p.PAX_OVERLAY==='occupied')oc++;});
-    if(st===0&&oc===0)return null; // контуры отключены намеренно
-    var p=[];if(st<3)p.push('Государств на карте '+st+' из 3 (Абхазия, Юж. Осетия, Приднестровье)');if(oc<1)p.push('Нет территорий под контролем РФ');
-    return p.length?p:null;}},
+    var oc=0;geoLayer.eachLayer(function(l){var p=l.feature&&l.feature.properties||{};if(p.PAX_OVERLAY==='occupied')oc++;});
+    return oc<1?['Не отображается слой территорий под контролем РФ']:null;}},
  {name:'Города: координаты',sev:'warn',fn:function(){
    var p=[],seen={};
    Object.keys(CITIES_DATA).forEach(function(c){CITIES_DATA[c].forEach(function(x){
