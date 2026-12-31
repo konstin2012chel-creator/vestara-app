@@ -49,7 +49,7 @@
       }
       if (fill) {
         context.fillStyle = color;
-        context.globalAlpha = 0.94;
+        context.globalAlpha = 0.88; // та же стандартная непрозрачность нейтральной страны 2D-карты
         context.fill('evenodd');
         context.globalAlpha = 1;
       }
@@ -82,30 +82,20 @@
     var originalPaint = terrain.paint;
     terrain.paint = function (tile) {
       var repaintFill = tile && tile.tv !== this.tv;
-      var repaintBorder = tile && tile.lv !== this.lv;
       originalPaint.call(this, tile);
 
       if (!map.st || Number(map.st.year) !== 2024 || !tile) return;
-      var zoom = Number(tile.z) || 5;
-      var lineWidth = Math.max(0.75, Math.min(2.6, 0.95 + (zoom - 5) * 0.22));
 
       if (repaintFill && tile.tt && this.a) {
         for (var i = 0; i < state.features.length; i++) {
           var feature = state.features[i];
           var properties = feature && feature.properties || {};
           var name = properties.name;
-          drawFeature(this.a, feature, tile, properties.color || COLORS[name] || '#6b8298', false, lineWidth, true);
+          // Рисуем только геопривязанную заливку; текстура границ не изменяется.
+          drawFeature(this.a, feature, tile, properties.color || COLORS[name] || '#6b8298', false, 0, true);
         }
         tile.tt.needsUpdate = true;
         if (this.r && typeof this.r.initTexture === 'function') this.r.initTexture(tile.tt);
-      }
-
-      if (repaintBorder && tile.tl && this.b) {
-        for (var j = 0; j < state.features.length; j++) {
-          drawFeature(this.b, state.features[j], tile, null, true, lineWidth, false);
-        }
-        tile.tl.needsUpdate = true;
-        if (this.r && typeof this.r.initTexture === 'function') this.r.initTexture(tile.tl);
       }
     };
 
