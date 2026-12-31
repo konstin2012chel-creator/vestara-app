@@ -30,57 +30,41 @@ function test(name, fn) {
   catch (error) { failed++; console.error('FAIL ' + name + ': ' + error.message); }
 }
 
-for (const era of [1, 2, 3, 4]) {
-  test('сценарий ' + era + ': маркер армейской части имеет безопасный массив эффектов', () => {
-    const group = context.VESTARA3D._unitMarker({ count: 6, pc: 0x56789a, n: '1-я армия' }, era);
-    if (!group || !group.userData || !Array.isArray(group.userData.fl)) {
-      throw new Error('unitMarkerGroup не создал userData.fl');
-    }
-    group.traverse(node => {
-      if (node.isMesh && (!node.geometry || !node.material)) throw new Error('неполная геометрия модели');
-    });
-  });
-  test('сценарий ' + era + ': маркер боя имеет массив эффектов', () => {
-    const group = context.VESTARA3D._battleGroup({ n: 'фронт', pc: 0x56789a, ec: 0x995544, count: 6 }, era);
-    if (!group || !group.userData || !Array.isArray(group.userData.fl)) {
-      throw new Error('battleGroup не создал userData.fl');
-    }
-  });
-}
-
-test('цикл 3D-рендера не вызывает forEach у отсутствующих массивов маркера', () => {
-  if (!world.includes('Array.isArray(r.g.userData.fl)?r.g.userData.fl:[]')) {
-    throw new Error('нет защиты массива вспышек WR');
+test('3D-мир предоставляет актуальный API городов и маршрутов', () => {
+  const api=context.VESTARA3D;
+  if(!api||typeof api._mk!=='function'||typeof api._route!=='function'||typeof api._sty!=='function'||typeof api.rebuild!=='function') {
+    throw new Error('неполный API VESTARA3D');
   }
-  if (!world.includes('Array.isArray(d.g.userData.rot)?d.g.userData.rot:[]')) {
-    throw new Error('нет защиты вращающихся элементов DR');
-  }
+  const city=api._mk({n:'Berlin',cn:'Germany',lat:52.52,lng:13.405,cap:true,pop:3500000},4,2);
+  if(!city||!city.isGroup||!city.children.length)throw new Error('модель города не создана');
+  city.traverse(node=>{if(node.isMesh&&(!node.geometry||!node.material))throw new Error('город содержит неполный mesh');});
+  const route=api._route({lat:52.52,lng:13.405},{lat:48.137,lng:11.576},'regression-route');
+  if(!route||!Array.isArray(route.pts)||route.pts.length<2||!Number.isFinite(route.len)||route.len<=0)throw new Error('маршрут не построен');
+  if(typeof api._sty({n:'Berlin',cn:'Germany'},4,3)!=='string')throw new Error('не определён стиль города');
 });
 
-test('карта использует актуальную географическую подложку OSM', () => {
-  if (!html.includes("https://tile.openstreetmap.org/{z}/{x}/{y}.png")) {
-    throw new Error('OSM tile URL отсутствует');
-  }
-  if (!html.includes('OpenStreetMap contributors')) throw new Error('нет видимой атрибуции OSM');
-  if (!html.includes('paxBaseMap')) throw new Error('отдельный слой подложки отсутствует');
-  if (html.includes('https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/')) {
-    throw new Error('остался выводимый из эксплуатации Esri World Physical Map');
-  }
+test('3D-маркеры и вращающиеся детали инициализируют массивы до цикла рендера', () => {
+  if(!world.includes('g.userData.fl=[];'))throw new Error('массив эффектов армии не инициализируется');
+  if(!world.includes('g.userData.rot=p.map'))throw new Error('массив роторов дрона не инициализируется');
+  if(!world.includes('r.g.userData.fl.forEach'))throw new Error('цикл армейских эффектов не найден');
+  if(!world.includes('d.g.userData.rot.forEach'))throw new Error('цикл роторов не найден');
 });
 
-test('подложка рисуется ниже исторических границ и не предзагружает карты', () => {
-  if (!html.includes("pn.style.zIndex = 180") || !html.includes("map.getPane('graticule').style.zIndex = 250") || !html.includes("map.getPane('coastglow').style.zIndex = 300")) {
-    throw new Error('неверный порядок слоёв подложки и сетки');
-  }
-  if (!html.includes('keepBuffer:2, updateWhenIdle:true, updateWhenZooming:false')) {
-    throw new Error('не включён щадящий режим загрузки тайлов');
-  }
+test('карта использует штатный физический слой рельефа', () => {
+  if(!html.includes("var PAX_RELIEF_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}'")) throw new Error('URL рельефной подложки отсутствует');
+  if(!html.includes('paxReliefAttach(map)')) throw new Error('слой рельефа не подключается к карте');
+  if(!html.includes('Рельеф: Esri, USGS, NOAA')) throw new Error('нет атрибуции рельефной подложки');
+});
+
+test('рельефная подложка находится под границами и использует щадящую загрузку', () => {
+  if(!html.includes('pn.style.zIndex = 210')||!html.includes("map.getPane('graticule').style.zIndex = 250")||!html.includes("map.getPane('coastglow').style.zIndex = 300")) throw new Error('неверный порядок рельефа, сетки и берегового свечения');
+  if(!html.includes('keepBuffer:3, updateWhenIdle:false')) throw new Error('неверные настройки загрузки рельефных тайлов');
 });
 
 test('2D-карта по умолчанию, 3D доступна в настройках как бета', () => {
   if (!html.includes('class="vestara-classic-map"')) throw new Error('2D не является картой по умолчанию');
   const iframe = html.match(/<iframe id="vestara3d-map-frame"[^>]*>/);
-  if (!iframe || !iframe[0].includes('data-src="vestara-map-3d.html"') || /\ssrc=/.test(iframe[0])) throw new Error('3D iframe не загружается лениво');
+  if (!iframe || !/data-src="vestara-map-3d\.html(?:\?[^"]*)?"/.test(iframe[0]) || /\ssrc=/.test(iframe[0])) throw new Error('3D iframe не загружается лениво');
   if (!html.includes('name="vestaraMapMode"') || !html.includes('БЕТА-ТЕСТ') || !html.includes('#ff4545')) throw new Error('бета-метка 3D не найдена или не красная');
   if (!html.includes("localStorage.setItem(MAP_MODE_KEY,next)")) throw new Error('режим карты не сохраняется');
 });
