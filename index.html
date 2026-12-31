@@ -4349,7 +4349,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <section id="main">
       <div id="map-container" class="vestara-classic-map">
         <div id="map"></div>
-        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html" loading="lazy" allow="fullscreen"></iframe>
+        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20261231-2" loading="lazy" allow="fullscreen"></iframe>
         <button id="vestara3d-map-toggle" type="button">Карта: 3D</button>
         <div id="map-status">Карта загружается…</div>
         <button id="btn-clear-markers" title="Очистить метки на карте">🧹 Метки</button>
@@ -17748,11 +17748,11 @@ sync();
     if(host.classList.contains('vestara-classic-map')||!frame.getAttribute('src'))return;
     var scenario=window.G&&String(G.scenario||'');
     if(!/^(1914|1936|1945|2024)$/.test(scenario))return;
-    var date=String(G.date||scenario+'-01'),phase=phaseForDate(scenario,date),events=collectMapEvents(scenario,date),warsEnabled=true;
+    var date=String(G.date||scenario+'-01'),phase=phaseForDate(scenario,date),events=collectMapEvents(scenario,date),warsEnabled=scenario!=='2024';
     var key=scenario+'|'+date+'|'+String(G.turn||0)+'|'+String(warsEnabled)+'|'+JSON.stringify(events);
     if(key===lastSyncKey)return;
     lastSyncKey=key;
-    try{frame.contentWindow.postMessage({type:'vestara-map-sync',year:Number(scenario),date:date,phase:phase,events:events,frontlines:scenario==='2024'?(FRONTLINES_2024[phase]||[]):[],warsEnabled:warsEnabled},'*')}catch(e){}
+    try{frame.contentWindow.postMessage({type:'vestara-map-sync',year:Number(scenario),date:date,phase:phase,events:events,frontlines:[],warsEnabled:warsEnabled},'*')}catch(e){}
   }
   frame.addEventListener('load',function(){
     if(!frame.getAttribute('src')||frame.getAttribute('src').indexOf('vestara-map-3d.html')===-1)return;
@@ -17868,28 +17868,14 @@ sync();
                     ctx.fillStyle='#fff0c9';ctx.fillText(region.name,label[0],label[1]+.3);ctx.restore();
                   }
                 }
-                if(st&&Number(st.year)===2024&&Array.isArray(lines)&&lines.length>1){
-                  function drawStroke(color,width){
-                    ctx.beginPath();var started=false;
-                    for(var i=0;i<lines.length;i++){
-                      var q=lines[i],point=projectGeo(q[0],q[1]);
-                      if(!point){started=false;continue}
-                      if(!started){ctx.moveTo(point[0],point[1]);started=true}else ctx.lineTo(point[0],point[1]);
-                    }
-                    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
-                  }
-                  drawStroke('rgba(190,37,48,.25)',13);
-                  drawStroke('rgba(14,18,27,.96)',6.5);
-                  drawStroke('#ff4b52',3.1);
-                  win.__vestaraSvoFrontlineStatus={year:st.year,phase:st.phase,points:lines.length,visible:true};
-                }else if(st&&Number(st.year)!==2024)win.__vestaraSvoFrontlineStatus={year:st.year,visible:false};
+                // Линии фронта поверх рельефа отключены; остаются только административные контуры регионов.
               }
             }catch(e){win.__vestaraSvoFrontlineStatus={error:String(e).slice(0,120)}}
             win.setTimeout(draw,50);
           }
           draw();
         }
-        // Красная линия фронта 2024 отключена по запросу игрока.
+        installSvoFrontlineOverlay();
         if(map&&map.__vestaraDynamicLabels&&!win.__vestaraMapSyncListener){
           win.__vestaraMapSyncListener=true;
           win.addEventListener('message',function(event){
