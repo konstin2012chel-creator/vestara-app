@@ -11516,22 +11516,17 @@ function geoSave(){
   catch(e){console.warn('[PAX] кэш карты 2024 не сохранён',e);}
 }
 function fetchStates(){
-  return firstJson(NE_URLS).then(function(j){
-    var out={},n=0;
+  return getJson('./caucasus-regions-2024.geojson').then(function(j){
+    var out={};
     (j.features||[]).forEach(function(f){
-      var p=f.properties||{},nm=p.NAME_EN||p.BRK_NAME;
+      var p=f.properties||{},name=String(p.name||p.NAME||'').trim();
       STATE_DEFS.forEach(function(d){
-        if(nm===d.en&&!out[d.en]&&f.geometry&&/Polygon/.test(f.geometry.type)){out[d.en]=geomOf(f.geometry);n++;}
+        if(name===d.en&&f.geometry&&/^(Polygon|MultiPolygon)$/.test(f.geometry.type))out[d.en]=geomOf(f.geometry);
       });
     });
-    if(!n)throw new Error('Natural Earth: нужных полигонов нет');
+    var missing=STATE_DEFS.filter(function(d){return !out[d.en];}).map(function(d){return d.en;});
+    if(missing.length)throw new Error('В локальном GeoJSON отсутствуют территории: '+missing.join(', '));
     return out;
-  }).catch(function(e){console.warn('[PAX] Natural Earth (спорные территории) не загружен',e);return {};})
-  .then(function(out){
-    if(out.Abkhazia)return out;
-    return getJson(WOF_ABKHAZIA).then(function(f){
-      var g=geomOf(f);if(g)out.Abkhazia=g;return out;
-    }).catch(function(e){console.warn('[PAX] Who\'s On First (Абхазия) не загружен',e);return out;});
   });
 }
 function fetchFront(){
@@ -11584,13 +11579,13 @@ function stateFeatures(g){
   ['Georgia','Moldova'].forEach(function(h){
     var f=hostFeature(g,h);if(!f)return;
     if(!orig[h])orig[h]=copy(f.geometry);
-    f.geometry=copy(orig[h]);                    // всегда начинаем с исходной геометрии хозяина
+    f.geometry=copy(orig[h]);
   });
   LAST.statesReal=0;
   STATE_DEFS.forEach(function(d){
-    var real=GEO.states&&GEO.states[d.en],fb=null;
-    if(!real)OVERLAYS.forEach(function(o){if(o.name===d.en)fb=o;});
-    var terr=feat(real?real:{type:'Polygon',coordinates:ring(fb.poly)}),geom=terr.geometry,host=hostFeature(g,d.host);
+    var real=GEO.states&&GEO.states[d.en];
+    if(!real){console.warn('[PAX] нет проверенной геометрии территории:',d.en);return;}
+    var terr=feat(real),geom=terr.geometry,host=hostFeature(g,d.host);
     if(canCut&&host&&orig[d.host]){
       try{
         var inter=turf.intersect(feat(copy(orig[d.host])),terr);
@@ -11601,10 +11596,14 @@ function stateFeatures(g){
         }
       }catch(e){console.warn('[PAX] вычитание территории не удалось:',d.en,e);}
     }
-    if(real)LAST.statesReal++;
-    out.push(feat(geom,{NAME:d.en,NAME_EN:d.en,ADMIN:d.en,SOVEREIGNT:d.en,PAX_STATE:real?'real':'fallback'}));
+    LAST.statesReal++;
+    out.push(feat(geom,{
+      NAME:d.en,NAME_EN:d.en,ADMIN:d.en,SOVEREIGNT:d.en,PAX_STATE:'real',
+      name_ru:d.ru,disputed:true,admin_level:3,boundary:'administrative',
+      capital:d.capital,capital_coordinates:d.capital_coordinates.slice(),
+      label_coordinates:d.label_coordinates.slice(),source:d.source
+    }));
   });
-  // убрать узкие обрезки хозяина вдоль новых границ (расхождение упрощённой и детальной границы)
   ['Georgia','Moldova'].forEach(function(h){
     var f=hostFeature(g,h);
     if(!canCut||!f||!f.geometry||f.geometry.type!=='MultiPolygon')return;
@@ -11642,12 +11641,12 @@ function applyOverlays(g){
   g.features=g.features.concat(st,fr);
 }
 window.paxMap2024Note=function(){
-  var a=LAST.statesReal===3?'Абхазия, Южная Осетия и Приднестровье — отдельные государства, контуры Natural Earth 10m (вычтены из Грузии и Молдовы).'
-       :LAST.statesReal>0?'Абхазия, Южная Осетия и Приднестровье — отдельные государства; часть контуров из Natural Earth 10m, остальные нарисованы вручную (точность ~10–20 км).'
-       :'Абхазия, Южная Осетия и Приднестровье — отдельные государства; контуры нарисованы вручную (точность ~10–20 км).';
-  var b=LAST.frontReal?'Территории под контролем РФ — полигон DeepState на '+LAST.frontDate+' (это не январь 2024: открытых данных на январь 2024 нет), обрезан по береговой линии Украины.'
-       :'Территории под контролем РФ — линия фронта нарисована вручную (точность ~10–20 км).';
-  return '2024 · Natural Earth 10m. '+a+' '+b;
+  var a=LAST.statesReal===3
+    ?'Абхазия и Южная Осетия — локальные административные контуры OSM; Приднестровье — упрощённый контур Natural Earth 10m, не OSM.'
+    :'Отображаются только территории с проверенной геометрией из локального GeoJSON; ручные контуры не подставляются.';
+  var b=LAST.frontReal?'Территории под контролем РФ — полигон DeepState на '+LAST.frontDate+'.'
+    :'Слой фронтов для сценария 2024 отключён.';
+  return '2024 · локальный GeoJSON. '+a+' '+b;
 };
 // старые сохранения 2024: добавить новые страны в отношения и владельцев
 function ensureStates(){
