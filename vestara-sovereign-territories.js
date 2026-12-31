@@ -91,8 +91,9 @@
       if (repaintFill && tile.tt && this.a) {
         for (var i = 0; i < state.features.length; i++) {
           var feature = state.features[i];
-          var name = feature && feature.properties && feature.properties.name;
-          drawFeature(this.a, feature, tile, COLORS[name] || '#6b8298', false, lineWidth, true);
+          var properties = feature && feature.properties || {};
+          var name = properties.name;
+          drawFeature(this.a, feature, tile, properties.color || COLORS[name] || '#6b8298', false, lineWidth, true);
         }
         tile.tt.needsUpdate = true;
         if (this.r && typeof this.r.initTexture === 'function') this.r.initTexture(tile.tt);
