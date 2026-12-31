@@ -110,7 +110,7 @@ test('3D карта: Абхазия и Южная Осетия имеют отд
   if(!bridge.includes('projectGeo')||!bridge.includes("ctx.strokeStyle='rgba(239,211,157,.98)'")) throw new Error('нет проецируемой обводки административных контуров');
   if(!bridge.includes("ctx.fillStyle='rgba(222,194,139,.055)'")) throw new Error('нет мягкой заливки территорий');
   const regionBlock=bridge.slice(bridge.indexOf('var regions=['),bridge.indexOf('];',bridge.indexOf('var regions=[')));
-  const polygons=(regionBlock.match(/points:\\[\\[/g)||[]).length;
+  const polygons=regionBlock.split('points:['+'[').length-1;
   if(polygons!==2) throw new Error('ожидались два независимых полигона');
 });
 
