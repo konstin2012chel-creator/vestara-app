@@ -17824,32 +17824,67 @@ sync();
             if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;canvas.style.width=rect.width+'px';canvas.style.height=rect.height+'px'}
             ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,rect.width,rect.height);
             var st=map.st,lines=win.__vestaraSvoFrontline2024;
-            if(st&&Number(st.year)===2024&&Array.isArray(lines)&&lines.length>1){
-              try{
-                if(typeof camera.updateMatrixWorld==='function')camera.updateMatrixWorld(true);
-                var v=camera.matrixWorldInverse&&camera.matrixWorldInverse.elements,p=camera.projectionMatrix&&camera.projectionMatrix.elements;
-                if(v&&p){
+            try{
+              if(typeof camera.updateMatrixWorld==='function')camera.updateMatrixWorld(true);
+              var v=camera.matrixWorldInverse&&camera.matrixWorldInverse.elements,p=camera.projectionMatrix&&camera.projectionMatrix.elements;
+              if(v&&p){
+                function projectGeo(lon,lat){
+                  var x=Number(lon),y=.35,z=mercator(Number(lat));
+                  var vx=v[0]*x+v[4]*y+v[8]*z+v[12],vy=v[1]*x+v[5]*y+v[9]*z+v[13],vz=v[2]*x+v[6]*y+v[10]*z+v[14],vw=v[3]*x+v[7]*y+v[11]*z+v[15];
+                  var px=p[0]*vx+p[4]*vy+p[8]*vz+p[12]*vw,py=p[1]*vx+p[5]*vy+p[9]*vz+p[13]*vw,pz=p[2]*vx+p[6]*vy+p[10]*vz+p[14]*vw,pw=p[3]*vx+p[7]*vy+p[11]*vz+p[15]*vw;
+                  if(!Number.isFinite(pw)||pw<=0||pz/pw>1.25||pz/pw< -1.25)return null;
+                  var sx=(px/pw*.5+.5)*rect.width,sy=(.5-py/pw*.5)*rect.height;
+                  return Number.isFinite(sx)&&Number.isFinite(sy)?[sx,sy]:null;
+                }
+                // Simplified administrative outlines; WGS84 [longitude, latitude].
+                // Neutral styling does not change the game's country ownership.
+                var regions=[
+                  {name:'АБХАЗИЯ',center:[41.05,43.02],points:[[40.00,43.20],[40.12,43.43],[40.48,43.55],[40.95,43.575],[41.45,43.51],[41.92,43.43],[42.154,43.25],[42.02,43.02],[41.82,42.88],[41.63,42.72],[41.40,42.60],[41.13,42.49],[40.82,42.42],[40.50,42.4065],[40.20,42.43],[39.986,42.58],[39.99,42.90],[40.00,43.20]]},
+                  {name:'ЮЖНАЯ ОСЕТИЯ',center:[44.12,42.38],points:[[43.5167,42.70],[43.67,42.76],[43.86,42.785],[44.08,42.75],[44.28,42.77],[44.49,42.72],[44.68,42.64],[44.775,42.51],[44.70,42.36],[44.58,42.24],[44.62,42.10],[44.48,41.98],[44.28,41.969],[44.08,42.04],[43.92,42.12],[43.76,42.16],[43.60,42.28],[43.52,42.45],[43.5167,42.70]]}
+                ];
+                ctx.lineCap='round';ctx.lineJoin='round';
+                for(var ri=0;ri<regions.length;ri++){
+                  var region=regions[ri],projected=[],valid=true;
+                  for(var pi=0;pi<region.points.length;pi++){
+                    var point=projectGeo(region.points[pi][0],region.points[pi][1]);
+                    if(!point){valid=false;break}
+                    projected.push(point);
+                  }
+                  if(!valid||projected.length<4)continue;
+                  ctx.beginPath();ctx.moveTo(projected[0][0],projected[0][1]);
+                  for(var pj=1;pj<projected.length;pj++)ctx.lineTo(projected[pj][0],projected[pj][1]);
+                  ctx.closePath();
+                  ctx.fillStyle='rgba(222,194,139,.055)';ctx.fill();
+                  ctx.strokeStyle='rgba(10,18,28,.94)';ctx.lineWidth=5.2;ctx.stroke();
+                  ctx.strokeStyle='rgba(239,211,157,.98)';ctx.lineWidth=2.1;ctx.stroke();
+                  var label=projectGeo(region.center[0],region.center[1]);
+                  if(label&&label[0]>8&&label[0]<rect.width-8&&label[1]>18&&label[1]<rect.height-12){
+                    ctx.save();ctx.font='700 10px Arial,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+                    var tw=ctx.measureText(region.name).width+12;
+                    ctx.fillStyle='rgba(10,18,28,.78)';ctx.beginPath();
+                    if(typeof ctx.roundRect==='function')ctx.roundRect(label[0]-tw/2,label[1]-8,tw,16,5);
+                    else ctx.rect(label[0]-tw/2,label[1]-8,tw,16);
+                    ctx.fill();ctx.strokeStyle='rgba(239,211,157,.82)';ctx.lineWidth=.8;ctx.stroke();
+                    ctx.fillStyle='#fff0c9';ctx.fillText(region.name,label[0],label[1]+.3);ctx.restore();
+                  }
+                }
+                if(st&&Number(st.year)===2024&&Array.isArray(lines)&&lines.length>1){
                   function drawStroke(color,width){
                     ctx.beginPath();var started=false;
                     for(var i=0;i<lines.length;i++){
-                      var q=lines[i],x=Number(q[0]),y=.35,z=mercator(Number(q[1]));
-                      var vx=v[0]*x+v[4]*y+v[8]*z+v[12],vy=v[1]*x+v[5]*y+v[9]*z+v[13],vz=v[2]*x+v[6]*y+v[10]*z+v[14],vw=v[3]*x+v[7]*y+v[11]*z+v[15];
-                      var px=p[0]*vx+p[4]*vy+p[8]*vz+p[12]*vw,py=p[1]*vx+p[5]*vy+p[9]*vz+p[13]*vw,pz=p[2]*vx+p[6]*vy+p[10]*vz+p[14]*vw,pw=p[3]*vx+p[7]*vy+p[11]*vz+p[15]*vw;
-                      if(!Number.isFinite(pw)||pw<=0||pz/pw>1.25||pz/pw< -1.25){started=false;continue}
-                      var sx=(px/pw*.5+.5)*rect.width,sy=(.5-py/pw*.5)*rect.height;
-                      if(!Number.isFinite(sx)||!Number.isFinite(sy)){started=false;continue}
-                      if(!started){ctx.moveTo(sx,sy);started=true}else ctx.lineTo(sx,sy);
+                      var q=lines[i],point=projectGeo(q[0],q[1]);
+                      if(!point){started=false;continue}
+                      if(!started){ctx.moveTo(point[0],point[1]);started=true}else ctx.lineTo(point[0],point[1]);
                     }
                     ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
                   }
-                  ctx.lineCap='round';ctx.lineJoin='round';
                   drawStroke('rgba(190,37,48,.25)',13);
                   drawStroke('rgba(14,18,27,.96)',6.5);
                   drawStroke('#ff4b52',3.1);
                   win.__vestaraSvoFrontlineStatus={year:st.year,phase:st.phase,points:lines.length,visible:true};
-                }
-              }catch(e){win.__vestaraSvoFrontlineStatus={error:String(e).slice(0,120)}}
-            }else if(st&&Number(st.year)!==2024)win.__vestaraSvoFrontlineStatus={year:st.year,visible:false};
+                }else if(st&&Number(st.year)!==2024)win.__vestaraSvoFrontlineStatus={year:st.year,visible:false};
+              }
+            }catch(e){win.__vestaraSvoFrontlineStatus={error:String(e).slice(0,120)}}
             win.setTimeout(draw,50);
           }
           draw();
