@@ -17889,7 +17889,7 @@ sync();
           }
           draw();
         }
-        installSvoFrontlineOverlay();
+        // Красная линия фронта 2024 отключена по запросу игрока.
         if(map&&map.__vestaraDynamicLabels&&!win.__vestaraMapSyncListener){
           win.__vestaraMapSyncListener=true;
           win.addEventListener('message',function(event){
