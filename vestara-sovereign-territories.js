@@ -6,9 +6,6 @@
     'South Ossetia': '#c9623a',
     Transnistria: '#b0457f'
   };
-  // Solid border matching the regular country-boundary treatment in VESTARA's map. 
-  var BORDER = 'rgba(8, 13, 28, 0.78)';
-
   function mercatorY(latitude) {
     var lat = Math.max(-84, Math.min(84, Number(latitude)));
     return -Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * 180 / Math.PI;
@@ -21,7 +18,7 @@
     return [];
   }
 
-  function drawFeature(context, feature, tile, color, stroke, lineWidth, fill) {
+  function drawFeature(context, feature, tile, color, fill) {
     var geometry = feature && feature.geometry;
     var polygons = polygonsOf(geometry);
     if (!context || !tile || !polygons.length || !Number(tile.S)) return;
@@ -52,11 +49,6 @@
         context.globalAlpha = 0.88; // та же стандартная непрозрачность нейтральной страны 2D-карты
         context.fill('evenodd');
         context.globalAlpha = 1;
-      }
-      if (stroke) {
-        context.strokeStyle = BORDER;
-        context.lineWidth = lineWidth;
-        context.stroke();
       }
     }
     context.restore();
@@ -92,7 +84,7 @@
           var properties = feature && feature.properties || {};
           var name = properties.name;
           // Рисуем только геопривязанную заливку; текстура границ не изменяется.
-          drawFeature(this.a, feature, tile, properties.color || COLORS[name] || '#6b8298', false, 0, true);
+          drawFeature(this.a, feature, tile, properties.color || COLORS[name] || '#6b8298', true);
         }
         tile.tt.needsUpdate = true;
         if (this.r && typeof this.r.initTexture === 'function') this.r.initTexture(tile.tt);
