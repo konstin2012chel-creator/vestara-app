@@ -6,7 +6,8 @@
     'South Ossetia': '#c9623a',
     Transnistria: '#b0457f'
   };
-  var BORDER = 'rgba(12, 22, 36, 0.96)';
+  // Solid border matching the regular country-boundary treatment in VESTARA's map. 
+  var BORDER = 'rgba(8, 13, 28, 0.78)';
 
   function mercatorY(latitude) {
     var lat = Math.max(-84, Math.min(84, Number(latitude)));
@@ -123,9 +124,22 @@
           t: label,
           x: Number(coordinates[0]),
           z: mercatorY(coordinates[1]),
-          p: 190000 - i,
-          s: 90
+          p: 900000 - i,
+          s: 900
         });
+        var capital = properties.capital;
+        var capitalCoordinates = properties.capital_coordinates;
+        if (capital && Array.isArray(capitalCoordinates) && capitalCoordinates.length >= 2) {
+          this.lbs.push({
+            k: 'ct',
+            t: String(capital),
+            x: Number(capitalCoordinates[0]),
+            z: mercatorY(capitalCoordinates[1]),
+            p: 850000 - i,
+            s: 900,
+            cap: true
+          });
+        }
       }
       this.lbs.sort(function (a, b) { return b.p - a.p; });
     };
