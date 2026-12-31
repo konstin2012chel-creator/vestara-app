@@ -92,25 +92,27 @@ test('2024: красная линия фронта не передаётся и 
   if (html.includes("drawStroke('#ff4b52',3.1)")) throw new Error('найден старый красный stroke фронта');
 });
 
-test('3D beta: disputed-region overlays are absent', () => {
-  const start=html.indexOf('function installSvoFrontlineOverlay');
-  if(start>=0) throw new Error('disputed-region overlay function remains');
-  if(html.includes('vestara-svo-frontline-overlay')) throw new Error('disputed-region canvas remains');
+test('2024: disputed states are removed while the SVO map remains', () => {
+  if(html.includes('function installSvoFrontlineOverlay') || html.includes('vestara-svo-frontline-overlay')) {
+    throw new Error('старый Canvas-слой Кавказа остался');
+  }
   const geo=JSON.parse(fs.readFileSync(path.join(root,'caucasus-regions-2024.geojson'),'utf8'));
-  if(!Array.isArray(geo.features)||geo.features.length!==0) throw new Error('disputed-region GeoJSON is not empty');
-  if(!html.includes('"2024": ["Германия"')) throw new Error('2024 playable countries list missing');
-  if(html.includes('capitalScenarios:["2024"]') && /Сухум|Цхинвал|Тирасполь/.test(html)) throw new Error('disputed-region capital marker remains');
+  if(!Array.isArray(geo.features)||geo.features.length!==0) throw new Error('в GeoJSON остались спорные территории');
+  const ci=html.indexOf('var CITIES_DATA = {'), ce=html.indexOf('\\n};',ci), cities=html.slice(ci,ce);
+  if(/"Abkhazia"|"South Ossetia"|"Transnistria"|Сухум|Цхинвал|Тирасполь/.test(cities)) throw new Error('остались городские маркеры спорных территорий');
+  if(!html.includes('var SHOW_2024_OVERLAYS=true')) throw new Error('слой карты СВО выключен');
+  if(!html.includes('var OVERLAYS=[]') || !html.includes('var STATE_DEFS=[]')) throw new Error('остались геометрии спорных государств');
+  if(!html.includes('function frontFeatures(g)') || !html.includes('function occupiedFeatures(g)')) throw new Error('потерян слой территорий под контролем РФ');
+  const lp=html.indexOf('"2024": ["Германия"'), le=html.indexOf(']',lp), playable=html.slice(lp,le);
+  if(lp<0 || /Абхазия|Южная Осетия|Приднестровье/.test(playable)) throw new Error('спорные территории доступны в списке стран 2024');
 });
-test('статус Сухума и Цхинвала зависит от исторического сценария', () => {
-  if(!html.includes('capitalScenarios:["2024"]')) throw new Error('столицы де-факто не ограничены сценарием 2024');
-  if(!html.includes('adminCenterScenarios:["1936","1945"]')) throw new Error('административные центры не настроены для 1936/1945');
-  if(!html.includes("city.capitalScenarios.indexOf(scenario) !== -1")) throw new Error('маркер столицы не учитывает эпоху');
-  if(!html.includes("city.adminCenterScenarios.indexOf(scenario) !== -1")) throw new Error('административный центр не учитывает эпоху');
+test('2024: карта СВО сохраняет геометрию линии контроля', () => {
+  if(!html.includes('var FRONT=[') || !html.includes('var FRONT_BORDER=[')) throw new Error('нет встроенной геометрии линии контроля СВО');
+  if(!html.includes('var SHOW_2024_OVERLAYS=true')) throw new Error('отрисовка слоя 2024 выключена');
 });
-
 test('PWA cache version is bumped for Caucasus map outlines', () => {
   const sw=fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if(!sw.includes("const CACHE='vestara-v21';")) throw new Error('PWA cache не обновлён до v21');
+  if(!sw.includes("const CACHE='vestara-v22';")) throw new Error('PWA cache не обновлён до v22');
 });
 
 process.exit(failed ? 1 : 0);
