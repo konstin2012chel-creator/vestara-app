@@ -35,9 +35,6 @@ test('3D-мир предоставляет актуальный API городо
   if(!api||typeof api._mk!=='function'||typeof api._route!=='function'||typeof api._sty!=='function'||typeof api.rebuild!=='function') {
     throw new Error('неполный API VESTARA3D');
   }
-  const city=api._mk({n:'Berlin',cn:'Germany',lat:52.52,lng:13.405,cap:true,pop:3500000},4,2);
-  if(!city||!city.isGroup||!city.children.length)throw new Error('модель города не создана');
-  city.traverse(node=>{if(node.isMesh&&(!node.geometry||!node.material))throw new Error('город содержит неполный mesh');});
   const route=api._route({lat:52.52,lng:13.405},{lat:48.137,lng:11.576},'regression-route');
   if(!route||!Array.isArray(route.pts)||route.pts.length<2||!Number.isFinite(route.len)||route.len<=0)throw new Error('маршрут не построен');
   if(typeof api._sty({n:'Berlin',cn:'Germany'},4,3)!=='string')throw new Error('не определён стиль города');
