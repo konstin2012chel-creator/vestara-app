@@ -82,6 +82,9 @@ test('2024: три замкнутые территории имеют корре
   if(!bridge.includes('VESTARA_SOVEREIGN_TERRITORIES')) throw new Error('3D мост не передаёт геометрию штатному рендереру');
   if(bridge.includes('vestara-svo-frontline-overlay')) throw new Error('остался отдельный экранный Canvas-слой');
   if(!renderer.includes('terrain.paint')||!renderer.includes('map.labels')) throw new Error('нет интеграции с текстурами стран и общими подписями 3D-карты');
+  if(!renderer.includes('s: 900')||!renderer.includes('p: 900000 - i'))throw new Error('подписи территорий не используют размер и приоритет обычных стран');
+  if(!renderer.includes("k: 'ct'")||!renderer.includes('capital_coordinates'))throw new Error('столицы не добавляются как обычные городские маркеры');
+  if(!renderer.includes("rgba(8, 13, 28, 0.78)"))throw new Error('граница не соответствует обычной страновой границе');
   if(!bridge.includes('geometryContains(feature.geometry,lon,lat)')) throw new Error('клик 3D-карты не передаётся в общий слой стран');
   const geo=JSON.parse(fs.readFileSync(path.join(root,'caucasus-regions-2024.geojson'),'utf8'));
   if(!Array.isArray(geo.features)||geo.features.length!==3) throw new Error('ожидались три полигона');
