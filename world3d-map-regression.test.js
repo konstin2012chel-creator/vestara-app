@@ -85,11 +85,13 @@ test('2D-карта по умолчанию, 3D доступна в настро
   if (!html.includes("localStorage.setItem(MAP_MODE_KEY,next)")) throw new Error('режим карты не сохраняется');
 });
 
-test('2024: красная линия фронта не передаётся и слой войны выключен', () => {
-  if (!html.includes("warsEnabled=scenario!=='2024'")) throw new Error('слой войны должен быть выключен в сценарии 2024');
-  if (!html.includes('frontlines:[]')) throw new Error('координаты фронта продолжают передаваться в 3D');
-  if (!html.includes('Линии фронта поверх рельефа отключены')) throw new Error('нет явного отключения рисования линии фронта');
-  if (html.includes("drawStroke('#ff4b52',3.1)")) throw new Error('найден старый красный stroke фронта');
+test('2024: SVO frontline is sent to and rendered on the 3D map', () => {
+  if (!html.includes("warsEnabled=scenario!=='2024'")) throw new Error('механика войны должна оставаться выключенной в сценарии 2024');
+  if (!html.includes("frontlines:(scenario==='2024'&&Array.isArray(FRONTLINES_2024[String(phase)])? [FRONTLINES_2024[String(phase)]] : [])")) throw new Error('координаты линии СВО не передаются в 3D');
+  if (!html.includes("function installSvoFrontlineOverlay(win,map)")) throw new Error('нет 3D-рендерера линии СВО');
+  if (!html.includes("canvas.id='vestara-svo-frontline-overlay'")) throw new Error('нет canvas-слоя линии СВО');
+  if (!html.includes("rgba(190,43,42,.92)")) throw new Error('не найден визуальный стиль линии фронта');
+  if (html.includes('__vestaraCaucasusRegions') || html.includes('caucasus-regions-2024.geojson')) throw new Error('в 3D-слое снова подключены спорные регионы');
 });
 
 test('2024: disputed states are removed while the SVO map remains', () => {
@@ -112,7 +114,7 @@ test('2024: карта СВО сохраняет геометрию линии �
 });
 test('PWA cache version is bumped for Caucasus map outlines', () => {
   const sw=fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if(!sw.includes("const CACHE='vestara-v22';")) throw new Error('PWA cache не обновлён до v22');
+  if(!sw.includes("const CACHE='vestara-v23';")) throw new Error('PWA cache не обновлён до v22');
 });
 
 process.exit(failed ? 1 : 0);
