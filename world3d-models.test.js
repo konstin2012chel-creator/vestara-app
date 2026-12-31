@@ -3,8 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const root = __dirname;
 const three = fs.readFileSync(path.join(root, 'three.min.js'), 'utf8');
 const world = fs.readFileSync(path.join(root, 'world3d.js'), 'utf8');
 const context = {
@@ -91,7 +91,7 @@ test('валидатор сохраняет координаты, направл
   html.includes("if (m.offset === 'north'") && html.includes('o.lat = ml; o.lng = mn;') && html.includes('o.count = Math.max(1, Math.min(30, Math.round(mc)))')
 );
 test('изменённый PWA-кэш имеет новую версию', () =>
-  fs.readFileSync(path.join(root, 'sw.js'), 'utf8').includes("const CACHE='vestara-v7';")
+  fs.readFileSync(path.join(root, 'sw.js'), 'utf8').includes("const CACHE='vestara-v22';")
 );
 
 test('дерево армии 1936 учитывает кавалерийские подразделения', () => {
