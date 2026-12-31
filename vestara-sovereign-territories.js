@@ -54,11 +54,23 @@
     context.restore();
   }
 
+  function featuresFor3D(features) {
+    // В бета-версии Абхазия и Южная Осетия остаются в 2D/реестре,
+    // но полностью исключены из 3D-заливки, подписей и столичных маркеров.
+    var hidden = { Abkhazia: true, 'South Ossetia': true };
+    return (Array.isArray(features) ? features : []).filter(function (feature) {
+      var properties = feature && feature.properties || {};
+      return !hidden[properties.name] && !hidden[properties.name_en] &&
+        properties.name_ru !== 'Абхазия' && properties.name_ru !== 'Южная Осетия';
+    });
+  }
+
   function attach3D(map, features) {
     if (!map || !map.ter || typeof map.ter.paint !== 'function' || typeof map.labels !== 'function') return false;
+    var visibleFeatures = featuresFor3D(features);
     var state = map.__vestaraSovereignTerritories;
     if (state) {
-      state.features = Array.isArray(features) ? features : [];
+      state.features = visibleFeatures;
       map.ter.tv++;
       map.ter.lv++;
       map.labels();
@@ -67,7 +79,7 @@
       return true;
     }
 
-    state = { features: Array.isArray(features) ? features : [] };
+    state = { features: visibleFeatures };
     map.__vestaraSovereignTerritories = state;
 
     var terrain = map.ter;
