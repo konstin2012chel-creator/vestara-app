@@ -119,6 +119,10 @@ test('три территории зарегистрированы как пол
     if(!stats.includes(name))throw new Error('нет стартовой экономики: '+name);
     if(!states.includes(name)||!states.includes(english[i]))throw new Error('нет записи в страновом реестре: '+name);
   });
+  const flagCodes=['ab','os','pm'];
+  flagCodes.forEach(code=>{
+    if(!html.includes('PAX_FLAG_SVG.'+code+'=')||!flags.includes("':'"+code+"'"))throw new Error('нет двухбуквенного кода флага: '+code);
+  });
   if(!ensure.includes('G.relations=G.relations||{}')||!ensure.includes('G.countryOwners=G.countryOwners||{}')||!ensure.includes('STATE_DEFS.forEach'))throw new Error('старые сохранения не инициализируют отношения и владельцев');
   if(!html.includes("className:'country-label'")||!html.includes('pax-label-me'))throw new Error('2D-подпись не использует общий класс/класс игрока');
   if(!html.includes('paxSovereignStatesPrompt()'))throw new Error('игровые государства не упомянуты в промптах ИИ');
