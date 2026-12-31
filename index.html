@@ -4578,7 +4578,7 @@ var MANUAL_CENTERS = {
   "Montenegro":[42.7, 19.2],
   "Albania":[41.1, 20.1], "Principality of Albania":[41.1, 20.1],
   "Ukraine":[49, 32], "Belarus":[53.7, 27.9],
-  "Abkhazia":[43.1, 41.2], "South Ossetia":[42.35, 44.1], "Transnistria":[47.0, 29.5], "Lithuania":[55.2, 23.9],
+  "Lithuania":[55.2, 23.9],
   "Latvia":[56.9, 24.6], "Estonia":[58.6, 25],
   "Finland":[64, 26], "Sweden":[62, 15], "Norway":[64, 11], "Denmark":[56, 10],
   "Iceland":[64.9, -19], "Ireland":[53.4, -8],
@@ -4681,7 +4681,7 @@ var SCENARIO_PLAYER_COUNTRIES = {
   "1914": ["Германская империя", "Франция", "Британская империя", "Российская империя", "Австро-Венгрия", "Османская империя", "США", "Японская империя", "Италия", "Испания"],
   "1936": ["Третий рейх", "Франция", "Великобритания", "СССР", "Италия", "Японская империя", "США", "Китай", "Польша", "Испания"],
   "1945": ["США", "СССР", "Великобритания", "Франция", "Китай", "ФРГ", "ГДР", "Американская Германия", "Британская Германия", "Япония", "Италия", "Польша", "Индия"],
-  "2024": ["Германия", "Франция", "Великобритания", "Россия", "США", "Китай", "Япония", "Индия", "Бразилия", "Австралия", "Турция", "Италия", "Испания", "Абхазия", "Южная Осетия", "Приднестровье"],
+  "2024": ["Германия", "Франция", "Великобритания", "Россия", "США", "Китай", "Япония", "Индия", "Бразилия", "Австралия", "Турция", "Италия", "Испания"],
   "custom": ["Новая держава"]
 };
 
@@ -4947,24 +4947,6 @@ var SECRET_ROLES = [
 /* ===== ГОРОДА (появляются при приближении) ===== */
 var CITY_MIN_ZOOM = 3; // столицы видны раньше; остальные города — ещё на уровень ближе
 var CITIES_DATA = {
-  "Abkhazia":[
-    {name:"Сухум",lat:43.001,lng:41.023,capital:true,capitalScenarios:["2024"],adminCenterScenarios:["1936","1945"],
-      labels:{"2024":"Сухум · столица де-факто","1936":"Сухум · центр Абхазской АССР","1945":"Сухум · центр Абхазской АССР"}},
-    {name:"Гагра",lat:43.294,lng:40.267},{name:"Пицунда",lat:43.160,lng:40.340},
-    {name:"Гудаута",lat:43.105,lng:40.620},{name:"Очамчира",lat:42.712,lng:41.468},
-    {name:"Ткуарчал",lat:42.832,lng:41.703},{name:"Гал",lat:42.628,lng:41.735}
-  ],
-  "South Ossetia":[
-    {name:"Цхинвал",lat:42.226,lng:43.967,capital:true,capitalScenarios:["2024"],adminCenterScenarios:["1936","1945"],
-      labels:{"2024":"Цхинвал · столица де-факто","1936":"Цхинвал · центр Юго-Осетинской АО","1945":"Цхинвал · центр Юго-Осетинской АО"}},
-    {name:"Джава",lat:42.400,lng:43.930},{name:"Ленингор",lat:42.133,lng:44.483}
-  ],
-  "Transnistria":[
-    {name:"Тирасполь",lat:46.840,lng:29.643,capital:true},
-    {name:"Бендеры",lat:46.830,lng:29.471},{name:"Рыбница",lat:47.767,lng:29.000},
-    {name:"Дубоссары",lat:47.265,lng:29.165},{name:"Слободзея",lat:46.733,lng:29.700},
-    {name:"Григориополь",lat:47.150,lng:29.299},{name:"Каменка",lat:48.033,lng:28.700}
-  ],
   "Germany":[
     {name:"Берлин",lat:52.520,lng:13.405,capital:true},
     {name:"Гамбург",lat:53.551,lng:9.994},{name:"Мюнхен",lat:48.135,lng:11.582},
@@ -8342,14 +8324,6 @@ function buildInitialState(player, scenario, difficulty){
       countryOwners['American Zone'] = 'Американская Германия';
       countryOwners['British Zone'] = 'Британская Германия';
     }
-  }
-
-  // 2024: Абхазия, Южная Осетия и Приднестровье — отдельные страны (владелец — они сами)
-  if (scenario === '2024') {
-    [['Abkhazia','Абхазия'],['South Ossetia','Южная Осетия'],['Transnistria','Приднестровье']].forEach(function(p){
-      if (!countryOwners[p[0]]) countryOwners[p[0]] = p[1];
-      if (!countryOwners[p[1]]) countryOwners[p[1]] = p[1];
-    });
   }
 
   var state = {
@@ -17827,92 +17801,7 @@ sync();
           };
           ter.__vestaraStableLod=true;
         }
-        function installSvoFrontlineOverlay(){
-          if(win.__vestaraSvoFrontlineStarted)return;
-          var wrap=win.document.querySelector('#root > div > div:first-child'),camera=map.cam;
-          if(!wrap||!camera)return;
-          var canvas=win.document.createElement('canvas'),ctx=canvas.getContext('2d');
-          if(!ctx)return;
-          canvas.id='vestara-svo-frontline-overlay';
-          canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:18';
-          wrap.insertBefore(canvas,wrap.children[1]||null);
-          win.__vestaraSvoFrontlineStarted=true;
-          // Подробные контуры спорных регионов загружаются отдельным GeoJSON и показываются только в сценарии 2024.
-          win.__vestaraCaucasusRegions=[];
-          win.__vestaraCaucasusGeoReady=false;
-          win.fetch(new URL('caucasus-regions-2024.geojson?v=20261231-3',win.location.href).href,{cache:'no-store'})
-            .then(function(response){if(!response.ok)throw new Error('HTTP '+response.status);return response.json()})
-            .then(function(data){win.__vestaraCaucasusRegions=Array.isArray(data.features)?data.features:[];win.__vestaraCaucasusGeoReady=win.__vestaraCaucasusRegions.length===2;})
-            .catch(function(error){win.__vestaraCaucasusGeoError=String(error).slice(0,180)});
-          function mercator(lat){lat=Math.max(-84,Math.min(84,lat));return -Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*180/Math.PI}
-          function draw(){
-            if(!canvas.isConnected)return;
-            var rect=wrap.getBoundingClientRect(),dpr=Math.min(win.devicePixelRatio||1,2);
-            if(rect.width<2||rect.height<2){win.setTimeout(draw,100);return}
-            var cw=Math.round(rect.width*dpr),ch=Math.round(rect.height*dpr);
-            if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;canvas.style.width=rect.width+'px';canvas.style.height=rect.height+'px'}
-            ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,rect.width,rect.height);
-            var st=map.st,lines=win.__vestaraSvoFrontline2024;
-            try{
-              if(typeof camera.updateMatrixWorld==='function')camera.updateMatrixWorld(true);
-              var v=camera.matrixWorldInverse&&camera.matrixWorldInverse.elements,p=camera.projectionMatrix&&camera.projectionMatrix.elements;
-              if(v&&p){
-                function projectGeo(lon,lat){
-                  var x=Number(lon),y=.35,z=mercator(Number(lat));
-                  var vx=v[0]*x+v[4]*y+v[8]*z+v[12],vy=v[1]*x+v[5]*y+v[9]*z+v[13],vz=v[2]*x+v[6]*y+v[10]*z+v[14],vw=v[3]*x+v[7]*y+v[11]*z+v[15];
-                  var px=p[0]*vx+p[4]*vy+p[8]*vz+p[12]*vw,py=p[1]*vx+p[5]*vy+p[9]*vz+p[13]*vw,pz=p[2]*vx+p[6]*vy+p[10]*vz+p[14]*vw,pw=p[3]*vx+p[7]*vy+p[11]*vz+p[15]*vw;
-                  if(!Number.isFinite(pw)||pw<=0||pz/pw>1.25||pz/pw< -1.25)return null;
-                  var sx=(px/pw*.5+.5)*rect.width,sy=(.5-py/pw*.5)*rect.height;
-                  return Number.isFinite(sx)&&Number.isFinite(sy)?[sx,sy]:null;
-                }
-                // Реальные административные полигоны OSM (admin_level=3). Современные контуры не показываются в исторических эпохах.
-                if(st&&Number(st.year)===2024){
-                  var features=win.__vestaraCaucasusRegions||[];
-                  for(var ri=0;ri<features.length;ri++){
-                    var feature=features[ri],props=feature.properties||{},ring=feature.geometry&&feature.geometry.coordinates&&feature.geometry.coordinates[0];
-                    if(!Array.isArray(ring)||ring.length<4)continue;
-                    var projected=[],valid=true;
-                    for(var pi=0;pi<ring.length;pi++){
-                      var point=projectGeo(ring[pi][0],ring[pi][1]);
-                      if(!point){valid=false;break}
-                      projected.push(point);
-                    }
-                    if(!valid||projected.length<4)continue;
-                    ctx.beginPath();ctx.moveTo(projected[0][0],projected[0][1]);
-                    for(var pj=1;pj<projected.length;pj++)ctx.lineTo(projected[pj][0],projected[pj][1]);
-                    ctx.closePath();
-                    ctx.fillStyle='rgba(201,190,164,.22)';ctx.fill();
-                    ctx.strokeStyle='rgba(7,14,23,.98)';ctx.lineWidth=5.6;ctx.stroke();
-                    ctx.setLineDash([7,3]);ctx.strokeStyle='rgba(245,218,166,.98)';ctx.lineWidth=2.3;ctx.stroke();ctx.setLineDash([]);
-                    var anchor=props.label_coordinates&&projectGeo(props.label_coordinates[0],props.label_coordinates[1]);
-                    if(anchor&&anchor[0]>8&&anchor[0]<rect.width-8&&anchor[1]>18&&anchor[1]<rect.height-12){
-                      var regionLabel=String(props.name_ru||props.name||'');
-                      ctx.save();ctx.font='700 11px Arial,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-                      var labelWidth=ctx.measureText(regionLabel).width+14;
-                      ctx.fillStyle='rgba(8,15,24,.88)';ctx.beginPath();
-                      if(typeof ctx.roundRect==='function')ctx.roundRect(anchor[0]-labelWidth/2,anchor[1]-9,labelWidth,18,5);else ctx.rect(anchor[0]-labelWidth/2,anchor[1]-9,labelWidth,18);
-                      ctx.fill();ctx.strokeStyle='rgba(245,218,166,.92)';ctx.lineWidth=1;ctx.stroke();
-                      ctx.fillStyle='#fff0c9';ctx.fillText(regionLabel,anchor[0],anchor[1]+.3);ctx.restore();
-                    }
-                    var cap=props.capital_coordinates&&projectGeo(props.capital_coordinates[0],props.capital_coordinates[1]);
-                    if(cap&&cap[0]>5&&cap[0]<rect.width-5&&cap[1]>5&&cap[1]<rect.height-5){
-                      ctx.save();ctx.beginPath();ctx.arc(cap[0],cap[1],5,0,Math.PI*2);ctx.fillStyle='#f4d28a';ctx.fill();ctx.lineWidth=2.4;ctx.strokeStyle='#101722';ctx.stroke();
-                      var capitalLabel=String(props.capital||'')+' · столица';ctx.font='700 10px Arial,sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-                      var capWidth=ctx.measureText(capitalLabel).width+10,capX=Math.min(rect.width-capWidth-5,cap[0]+9),capY=Math.max(13,Math.min(rect.height-13,cap[1]-12));
-                      ctx.fillStyle='rgba(8,15,24,.9)';ctx.beginPath();if(typeof ctx.roundRect==='function')ctx.roundRect(capX,capY-8,capWidth,16,4);else ctx.rect(capX,capY-8,capWidth,16);ctx.fill();
-                      ctx.strokeStyle='rgba(245,218,166,.9)';ctx.lineWidth=.8;ctx.stroke();ctx.fillStyle='#fff0c9';ctx.fillText(capitalLabel,capX+5,capY);ctx.restore();
-                    }
-                  }
-                  if(features.length){ctx.save();ctx.font='9px Arial,sans-serif';ctx.textAlign='left';ctx.textBaseline='bottom';ctx.fillStyle='rgba(255,240,201,.82)';ctx.fillText('Границы: © OpenStreetMap contributors · ODbL',10,rect.height-9);ctx.restore();}
-                }
-                // Линии фронта поверх рельефа отключены; остаются только административные контуры регионов.
-              }
-            }catch(e){win.__vestaraSvoFrontlineStatus={error:String(e).slice(0,120)}}
-            win.setTimeout(draw,50);
-          }
-          draw();
-        }
-        installSvoFrontlineOverlay();
+
         if(map&&typeof map.set==='function'&&!win.__vestaraMapSyncListener){
           win.__vestaraMapSyncListener=true;
           win.addEventListener('message',function(event){
