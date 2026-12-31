@@ -295,8 +295,8 @@
 
 /* При небольшом пересечении подпись сначала ужимается, а не исчезает. */
 #map .country-label.pax-label-compact {
-  font-size: calc(var(--pax-country-label-size, 12px) * .82) !important;
-  letter-spacing: .015em !important;
+  font-size: var(--pax-country-label-size, 13px) !important;
+  letter-spacing: .16em !important;
 }
 
 /* Автоматическое устранение пересечений подписей стран */ #map .country-label.pax-label-overlap {
@@ -4949,18 +4949,18 @@ var CITY_MIN_ZOOM = 3; // столицы видны раньше; остальн
 var CITIES_DATA = {
   "Abkhazia":[
     {name:"Сухум",lat:43.001,lng:41.023,capital:true,capitalScenarios:["2024"],adminCenterScenarios:["1936","1945"],
-      labels:{"2024":"Сухум · столица де-факто","1936":"Сухум · центр Абхазской АССР","1945":"Сухум · центр Абхазской АССР"}},
+      labels:{"2024":"Сухум","1936":"Сухум · центр Абхазской АССР","1945":"Сухум · центр Абхазской АССР"}},
     {name:"Гагра",lat:43.294,lng:40.267},{name:"Пицунда",lat:43.160,lng:40.340},
     {name:"Гудаута",lat:43.105,lng:40.620},{name:"Очамчира",lat:42.712,lng:41.468},
     {name:"Ткуарчал",lat:42.832,lng:41.703},{name:"Гал",lat:42.628,lng:41.735}
   ],
   "South Ossetia":[
     {name:"Цхинвал",lat:42.226,lng:43.967,capital:true,capitalScenarios:["2024"],adminCenterScenarios:["1936","1945"],
-      labels:{"2024":"Цхинвал · столица де-факто","1936":"Цхинвал · центр Юго-Осетинской АО","1945":"Цхинвал · центр Юго-Осетинской АО"}},
+      labels:{"2024":"Цхинвал","1936":"Цхинвал · центр Юго-Осетинской АО","1945":"Цхинвал · центр Юго-Осетинской АО"}},
     {name:"Джава",lat:42.400,lng:43.930},{name:"Ленингор",lat:42.133,lng:44.483}
   ],
   "Transnistria":[
-    {name:"Тирасполь",lat:46.840,lng:29.643,capital:true},
+    {name:"Тирасполь",lat:46.840,lng:29.643,capital:true,capitalScenarios:["2024"]},
     {name:"Бендеры",lat:46.830,lng:29.471},{name:"Рыбница",lat:47.767,lng:29.000},
     {name:"Дубоссары",lat:47.265,lng:29.165},{name:"Слободзея",lat:46.733,lng:29.700},
     {name:"Григориополь",lat:47.150,lng:29.299},{name:"Каменка",lat:48.033,lng:28.700}
@@ -9264,12 +9264,15 @@ function initMap(geojson){
     onEachFeature: function(feature, layer){
       var props = feature.properties || {};
       var en = String(props.NAME || props.name || props.NAME_EN || props.admin || props.ADMIN || '').trim();
-      if(props.PAX_STATE&&Array.isArray(props.label_coordinates)&&props.label_coordinates.length===2){
+      var labelPosition=Array.isArray(props.label_coordinates)&&props.label_coordinates.length===2
+        ?[Number(props.label_coordinates[1]),Number(props.label_coordinates[0])]
+        :(layer.getBounds&&layer.getBounds().isValid()?layer.getBounds().getCenter():null);
+      if(labelPosition&&Number.isFinite(labelPosition[0])&&Number.isFinite(labelPosition[1])){
         var labelNode=document.createElement('span');
         labelNode.textContent=String(props.name_ru||RU_NAMES[en]||en);
         var tooltip=L.tooltip({permanent:true,direction:'center',className:'country-label',opacity:1,interactive:false})
           .setContent(labelNode)
-          .setLatLng([Number(props.label_coordinates[1]),Number(props.label_coordinates[0])]);
+          .setLatLng(labelPosition);
         var isPlayer=!!(G&&(G.player===String(props.name_ru||'')||G.player===en||(G.countryOwners&&G.countryOwners[en]===G.player)));
         if(isPlayer)tooltip.on('add',function(){var el=tooltip.getElement();if(el)el.classList.add('pax-label-me');});
         layer.bindTooltip(tooltip);
@@ -11605,7 +11608,7 @@ function stateFeatures(g){
     }
     LAST.statesReal++;
     out.push(feat(geom,{
-      NAME:d.en,NAME_EN:d.en,ADMIN:d.en,SOVEREIGNT:d.en,PAX_STATE:'real',
+      NAME:d.en,NAME_EN:d.en,ADMIN:d.en,SOVEREIGNT:d.en,
       name_ru:d.ru,flagCode:d.flagCode,color:d.color,disputed:true,admin_level:3,boundary:'administrative',
       capital:d.capital,capital_coordinates:d.capital_coordinates.slice(),
       label_coordinates:d.label_coordinates.slice(),source:d.source
@@ -11643,13 +11646,13 @@ function frontFeatures(g){
 }
 function applyOverlays(g){
   if(!(SHOW_2024_OVERLAYS&&G&&G.scenario==='2024'&&g&&Array.isArray(g.features)))return;
-  g.features=g.features.filter(function(f){var p=f.properties||{};return !(p.PAX_OVERLAY||p.PAX_STATE);});
+  g.features=g.features.filter(function(f){var p=f.properties||{},name=String(p.NAME||p.NAME_EN||'').trim();return !p.PAX_OVERLAY&&!STATE_DEFS.some(function(d){return d.en===name;});});
   var st=stateFeatures(g),fr=frontFeatures(g);
   g.features=g.features.concat(st,fr);
 }
 window.paxMap2024Note=function(){
   var a=LAST.statesReal===3
-    ?'Абхазия и Южная Осетия — локальные административные контуры OSM; Приднестровье — упрощённый контур Natural Earth 10m, не OSM.'
+    ?'Три государства 2024 загружены в общий страновой слой карты.'
     :'Отображаются только территории с проверенной геометрией из локального GeoJSON; ручные контуры не подставляются.';
   var b=LAST.frontReal?'Территории под контролем РФ — полигон DeepState на '+LAST.frontDate+'.'
     :'Слой фронтов для сценария 2024 отключён.';
