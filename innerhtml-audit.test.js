@@ -3,7 +3,7 @@
 // Это проверка исходника, а не рендера: функции лежат в замыканиях index.html и без браузера не вызываются.
 // Запуск: node tests/innerhtml-audit.test.js
 const fs = require('fs'), path = require('path');
-const root = path.join(__dirname, '..');
+const root = __dirname;
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const por = fs.readFileSync(path.join(root, 'portraits.js'), 'utf8');
 let fail = 0;
