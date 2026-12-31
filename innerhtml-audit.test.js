@@ -1,7 +1,7 @@
 // Регрессия аудита innerHTML (2026-12-03): статическая проверка, что места, найденные при аудите,
 // не вернулись к сырой подстановке данных из ответа ИИ / сети / сохранения.
 // Это проверка исходника, а не рендера: функции лежат в замыканиях index.html и без браузера не вызываются.
-// Запуск: node tests/innerhtml-audit.test.js
+// Запуск из корня: node innerhtml-audit.test.js
 const fs = require('fs'), path = require('path');
 const root = __dirname;
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
