@@ -1,5 +1,5 @@
 // Регрессионный тест: renderLog не должен пропускать HTML из ответа ИИ.
-// Запуск: node tests/renderlog-xss.test.js
+// Запуск из корня: node renderlog-xss.test.js
 const fs = require('fs'), path = require('path');
 const s = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const i = s.indexOf('function renderLog(entry){'), j = s.indexOf('function ensureIntelReports');
