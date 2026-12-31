@@ -11468,9 +11468,9 @@ function occupiedFeatures(g){
 }
 
 var STATE_DEFS=[
-  {en:'Abkhazia',ru:'Абхазия',host:'Georgia',capital:'Сухум',capital_coordinates:[41.0196614,43.003134],label_coordinates:[41,42.96],source:'OpenStreetMap relation; simplified with Douglas–Peucker tolerance 0.00035 degrees'},
-  {en:'South Ossetia',ru:'Южная Осетия',host:'Georgia',capital:'Цхинвал',capital_coordinates:[43.9700211,42.2256645],label_coordinates:[44.12,42.4],source:'OpenStreetMap relation; simplified with Douglas–Peucker tolerance 0.00035 degrees'},
-  {en:'Transnistria',ru:'Приднестровье',host:'Moldova',capital:'Тирасполь',capital_coordinates:[29.6362,46.8403],label_coordinates:[29.45,47.15],source:'simplified outline along the Dniester, not OSM-derived'}
+  {en:'Abkhazia',ru:'Абхазия',host:'Georgia',flagCode:'ab',color:'#1f9e6b',capital:'Сухум',capital_coordinates:[41.0196614,43.003134],label_coordinates:[41,42.96],source:'OpenStreetMap relation; simplified with Douglas–Peucker tolerance 0.00035 degrees'},
+  {en:'South Ossetia',ru:'Южная Осетия',host:'Georgia',flagCode:'os',color:'#c9623a',capital:'Цхинвал',capital_coordinates:[43.9700211,42.2256645],label_coordinates:[44.12,42.4],source:'OpenStreetMap relation; simplified with Douglas–Peucker tolerance 0.00035 degrees'},
+  {en:'Transnistria',ru:'Приднестровье',host:'Moldova',flagCode:'pm',color:'#b0457f',capital:'Тирасполь',capital_coordinates:[29.6362,46.8403],label_coordinates:[29.45,47.15],source:'simplified outline along the Dniester, not OSM-derived'}
 ];
 var GEO_KEY='paxai_geo2024_v2', GEO_TTL=60*864e5;
 var DS_DATES=['20240708','2024-07-08','20240709','2024-07-09','20240710','2024-07-10','20240711','2024-07-11','20240712','2024-07-12'];
@@ -11606,7 +11606,7 @@ function stateFeatures(g){
     LAST.statesReal++;
     out.push(feat(geom,{
       NAME:d.en,NAME_EN:d.en,ADMIN:d.en,SOVEREIGNT:d.en,PAX_STATE:'real',
-      name_ru:d.ru,disputed:true,admin_level:3,boundary:'administrative',
+      name_ru:d.ru,flagCode:d.flagCode,color:d.color,disputed:true,admin_level:3,boundary:'administrative',
       capital:d.capital,capital_coordinates:d.capital_coordinates.slice(),
       label_coordinates:d.label_coordinates.slice(),source:d.source
     }));
