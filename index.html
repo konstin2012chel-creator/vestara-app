@@ -11432,11 +11432,10 @@ getOwnerForCountry=function(en,props){
 (function(){
 'use strict';
 
-/* ================= 1. КАРТА 2024: Абхазия, Южная Осетия, Приднестровье (отдельные страны) и территории под контролем РФ =================
-   Источники (грузятся в браузере, результат кэшируется в localStorage):
-   • Natural Earth 10m «disputed areas» — полигоны Абхазии, Южной Осетии и Приднестровья (запасной вариант для Абхазии — Who's On First);
-   • DeepState (cyterat/deepstate-map-data) — полигон территорий под контролем РФ, снимок 2024-07-08 или ближайший (на январь 2024 открытых данных нет).
-   Если загрузка не удалась — работают нарисованные вручную контуры (точность ~10–20 км). */
+/* ================= 1. КАРТА 2024: геометрии государств и данные карты =================
+   Административные границы трёх государств загружаются из локального caucasus-regions-2024.geojson.
+   При недоступности файла приблизительные нарисованные контуры не подставляются.
+   DeepState используется отдельно для данных о контролируемых территориях, не для включения линии фронта. */
 function ring(a){return [a.concat([a[0]])];}
 var SHOW_2024_OVERLAYS=true; // false — выключить все контуры 2024
 
@@ -11466,16 +11465,11 @@ function occupiedFeatures(g){
 }
 
 var STATE_DEFS=[
-  {en:'Abkhazia',ru:'Абхазия',host:'Georgia'},
-  {en:'South Ossetia',ru:'Южная Осетия',host:'Georgia'},
-  {en:'Transnistria',ru:'Приднестровье',host:'Moldova'}
+  {en:'Abkhazia',ru:'Абхазия',host:'Georgia',capital:'Сухум',capital_coordinates:[41.0196614,43.003134],label_coordinates:[41,42.96],source:'OpenStreetMap relation; simplified with Douglas–Peucker tolerance 0.00035 degrees'},
+  {en:'South Ossetia',ru:'Южная Осетия',host:'Georgia',capital:'Цхинвал',capital_coordinates:[43.9700211,42.2256645],label_coordinates:[44.12,42.4],source:'OpenStreetMap relation; simplified with Douglas–Peucker tolerance 0.00035 degrees'},
+  {en:'Transnistria',ru:'Приднестровье',host:'Moldova',capital:'Тирасполь',capital_coordinates:[29.6362,46.8403],label_coordinates:[29.45,47.15],source:'simplified outline along the Dniester, not OSM-derived'}
 ];
-var GEO_KEY='paxai_geo2024_v1', GEO_TTL=60*864e5;
-var NE_URLS=[
-  'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_disputed_areas.geojson',
-  'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_10m_admin_0_disputed_areas.geojson'
-];
-var WOF_ABKHAZIA='https://data.whosonfirst.org/110/880/595/7/1108805957.geojson'; // запасной источник только для Абхазии
+var GEO_KEY='paxai_geo2024_v2', GEO_TTL=60*864e5;
 var DS_DATES=['20240708','2024-07-08','20240709','2024-07-09','20240710','2024-07-10','20240711','2024-07-11','20240712','2024-07-12'];
 var DS_RAW='https://raw.githubusercontent.com/cyterat/deepstate-map-data/main/data/deepstatemap_data_';
 var DS_CDN='https://cdn.jsdelivr.net/gh/cyterat/deepstate-map-data@main/data/deepstatemap_data_';
