@@ -87,7 +87,7 @@ test('2024: три замкнутые территории имеют корре
   if(renderer.includes('strokeStyle')||renderer.includes('context.stroke'))throw new Error('3D-рендерер рисует видимую границу территории');
   if(!html.includes('PAX_FILL_ONLY:true'))throw new Error('для трёх территорий не включён режим невидимой границы');
   if(!html.includes('style.stroke=false;style.weight=0;style.opacity=0;style.color=\'transparent\''))throw new Error('2D-полигон сохраняет видимую границу');
-  if(!html.includes('style.fillOpacity'))throw new Error('не сохраняется стандартная непрозрачность заливки стран');
+  if(!html.includes('fillOpacity: fo'))throw new Error('не найдена стандартная непрозрачность заливки стран');
   if(!html.includes('if(!props.PAX_FILL_ONLY)'))throw new Error('наведение может включить обводку территории');
   if(!renderer.includes('context.globalAlpha = 0.88'))throw new Error('3D-заливка не использует стандартную непрозрачность страны');
   if(!bridge.includes('geometryContains(feature.geometry,lon,lat)')) throw new Error('клик 3D-карты не передаётся в общий слой стран');
