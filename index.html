@@ -4349,7 +4349,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <section id="main">
       <div id="map-container" class="vestara-classic-map">
         <div id="map"></div>
-        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20261231-3" loading="lazy" allow="fullscreen"></iframe>
+        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20261231-4" loading="lazy" allow="fullscreen"></iframe>
         <button id="vestara3d-map-toggle" type="button">Карта: 3D</button>
         <div id="map-status">Карта загружается…</div>
         <button id="btn-clear-markers" title="Очистить метки на карте">🧹 Метки</button>
@@ -17752,7 +17752,7 @@ sync();
     var key=scenario+'|'+date+'|'+String(G.turn||0)+'|'+String(warsEnabled)+'|'+JSON.stringify(events);
     if(key===lastSyncKey)return;
     lastSyncKey=key;
-    try{frame.contentWindow.postMessage({type:'vestara-map-sync',year:Number(scenario),date:date,phase:phase,events:events,frontlines:[],warsEnabled:warsEnabled},'*')}catch(e){}
+    try{frame.contentWindow.postMessage({type:'vestara-map-set-year',year:Number(scenario)},'*');frame.contentWindow.postMessage({type:'vestara-map-sync',year:Number(scenario),date:date,phase:phase,events:events,frontlines:[],warsEnabled:warsEnabled},'*')}catch(e){}
   }
   frame.addEventListener('load',function(){
     if(!frame.getAttribute('src')||frame.getAttribute('src').indexOf('vestara-map-3d.html')===-1)return;
@@ -17881,6 +17881,7 @@ sync();
                       ctx.strokeStyle='rgba(245,218,166,.9)';ctx.lineWidth=.8;ctx.stroke();ctx.fillStyle='#fff0c9';ctx.fillText(capitalLabel,capX+5,capY);ctx.restore();
                     }
                   }
+                  if(features.length){ctx.save();ctx.font='9px Arial,sans-serif';ctx.textAlign='left';ctx.textBaseline='bottom';ctx.fillStyle='rgba(255,240,201,.82)';ctx.fillText('Границы: © OpenStreetMap contributors · ODbL',10,rect.height-9);ctx.restore();}
                 }
                 // Линии фронта поверх рельефа отключены; остаются только административные контуры регионов.
               }
@@ -17890,10 +17891,10 @@ sync();
           draw();
         }
         installSvoFrontlineOverlay();
-        if(map&&map.__vestaraDynamicLabels&&!win.__vestaraMapSyncListener){
+        if(map&&typeof map.set==='function'&&!win.__vestaraMapSyncListener){
           win.__vestaraMapSyncListener=true;
           win.addEventListener('message',function(event){
-            if(event.source!==win.parent)return;
+            if(event.origin!==win.location.origin)return;
             var data=event.data;
             if(!data||data.type!=='vestara-map-sync')return;
             win.__vestaraMapEvents=Array.isArray(data.events)?data.events:[];
