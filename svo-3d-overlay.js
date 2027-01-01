@@ -6,11 +6,11 @@
   'use strict';
 
   var DEFAULTS = {
-    simplifyTolerance: 0.012,
-    maxEdge: 0.22,
+    simplifyTolerance: 0.01,
+    maxEdge: 0.15,
     maxDepth: 4,
-    maxTriangles: 30000,
-    maxRingPoints: 1400
+    maxTriangles: 45000,
+    maxRingPoints: 1200
   };
 
   function latToMercator(lat) {
@@ -451,9 +451,9 @@
 
       removeAll(state);
       try {
-        state.fill = createMesh(map, sample, state.areaTopology, [0.68, 0.055, 0.05], 0.34, 5, 18, 'VESTARA · SVO territory fill');
-        state.outerLine = createMesh(map, sample, state.outerTopology, [0.045, 0.025, 0.03], 0.96, 6, 44, 'VESTARA · SVO frontline shadow');
-        state.frontLine = createMesh(map, sample, state.frontTopology, [0.78, 0.075, 0.055], 0.98, 7, 62, 'VESTARA · SVO frontline');
+        state.fill = createMesh(map, sample, state.areaTopology, [0.68, 0.055, 0.05], 0.34, 5, 2, 'VESTARA · SVO territory fill');
+        state.outerLine = createMesh(map, sample, state.outerTopology, [0.045, 0.025, 0.03], 0.96, 6, 5, 'VESTARA · SVO frontline shadow');
+        state.frontLine = createMesh(map, sample, state.frontTopology, [0.78, 0.075, 0.055], 0.98, 7, 8, 'VESTARA · SVO frontline');
         state.needsBuild = false;
         state.heightVersion = -1;
         state.status.waitingForTerrain = false;
@@ -550,8 +550,8 @@
 
     state.sourceKey = key;
     state.areaTopology = buildAreaTopology(areas);
-    state.outerTopology = buildRibbonTopology(frontlines, 0.032);
-    state.frontTopology = buildRibbonTopology(frontlines, 0.013);
+    state.outerTopology = buildRibbonTopology(frontlines, 0.011);
+    state.frontTopology = buildRibbonTopology(frontlines, 0.0045);
     state.needsBuild = true;
     state.status.sourceVersion = version;
     state.status.phase = phase;
