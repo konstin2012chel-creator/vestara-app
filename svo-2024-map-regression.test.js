@@ -27,12 +27,41 @@ function functionBlock(startMarker, endMarker) {
   return html.slice(start, end).trim();
 }
 
-testCase('основной экран использует классическую карту, а не 3D iframe', () => {
+testCase('3D-карта снова встроена и доступна из настроек игры', () => {
   assert(html.includes('<div id="map"></div>'), 'нет контейнера классической карты');
-  assert(!html.includes('vestara3d-map-frame'), 'в игру всё ещё встроена сломанная 3D-карта');
-  assert(!html.includes('vestara3d-map-toggle'), 'остался переключатель на старую линию 3D');
-  assert(!html.includes('vestara3d-map-bridge'), 'остался мост обмена с 3D-картой');
-  assert(html.includes('vestara-classic-map'), 'классический режим карты не включён');
+  assert(html.includes('id="vestara3d-map-frame"'), 'не восстановлен iframe 3D-карты');
+  assert(html.includes('id="vestara3d-map-toggle"'), 'нет переключателя 2D/3D');
+  assert(html.includes('id="vestara3d-map-bridge"'), 'не восстановлен мост обмена с 3D-картой');
+  assert(html.includes('name="vestaraMapMode" value="3d"'), 'нет настройки 3D-режима');
+  assert(html.includes('vestara-map-3d.html?v=20270101-svo-terrain'), 'не обновлён адрес 3D-карты');
+  assert(html.includes("return '3d'"), 'новый запуск не выбирает 3D-карту по умолчанию');
+  assert(html.includes('vestara-classic-map'), 'не сохранён механизм переключения в 2D');
+});
+
+testCase('область СВО в 3D передаётся как сохранённые полигоны, не как экранная линия', () => {
+  const bridgeStart = html.indexOf('<script id="vestara3d-map-bridge">');
+  const bridgeEnd = html.indexOf('</script>', bridgeStart);
+  assert(bridgeStart >= 0 && bridgeEnd > bridgeStart, 'мост 3D-карты не найден');
+  const bridge = html.slice(bridgeStart, bridgeEnd);
+  assert(bridge.includes('paxSvo2024TerritoryRings'), '3D-карта не получает сохранённую геометрию');
+  assert(bridge.includes('territoryRings:'), 'полигоны не передаются в iframe');
+  assert(bridge.includes('win.__vestaraSvoTerritoryRings2024'), 'iframe не сохраняет полигоны');
+  assert(!bridge.includes('vestara-svo-frontline-overlay'), 'остался экранный canvas линии');
+  assert(!bridge.includes('installSvoFrontlineOverlay'), 'осталась старая функция экранной линии');
+});
+
+testCase('заливка СВО наносится на текстуру тайлов 3D-рельефа и учитывает освещение', () => {
+  const bridgeStart = html.indexOf('<script id="vestara3d-map-bridge">');
+  const bridgeEnd = html.indexOf('</script>', bridgeStart);
+  const bridge = html.slice(bridgeStart, bridgeEnd);
+  assert(bridge.includes('function drawSvoTerrainTile'), 'нет рисования на текстуре тайла');
+  assert(bridge.includes('terrain.paint=function(tile)'), 'не перехватывается штатная отрисовка тайлов');
+  assert(bridge.includes('terrain.build=function(tile)'), 'не обновляется материал новых тайлов');
+  assert(bridge.includes('material.fragmentShader=material.fragmentShader.replace'), 'не установлен шейдерный слой заливки');
+  assert(bridge.includes('tile.tt.needsUpdate=true'), 'текстура тайла не обновляется');
+  assert(bridge.includes('terrain.r.initTexture(tile.tt)'), 'GPU-текстура рельефа не обновляется');
+  assert(bridge.includes("ctx.fill('evenodd')"), 'полигон не закрашивается');
+  assert(bridge.includes('mercatorY(point[1])'), 'географические координаты не преобразуются в проекцию 3D-карты');
 });
 
 testCase('для сценария 2024 включена сохранённая ручная геометрия января 2024', () => {
@@ -103,7 +132,7 @@ testCase('автоматическая подмена июльским сним�
 });
 
 testCase('service worker обновлён для загрузки восстановленной карты', () => {
-  assert(serviceWorker.includes("const CACHE='vestara-v24';"), 'версия PWA-кэша не обновлена');
+  assert(serviceWorker.includes("const CACHE='vestara-v25';"), 'версия PWA-кэша не обновлена');
 });
 
 testCase('встроенные JavaScript-блоки index.html не содержат синтаксических ошибок', () => {

@@ -1,8 +1,8 @@
-name: Restored SVO map regression
+name: Restored 3D SVO terrain regression
 
 on:
   push:
-    branches: ["restore-legacy-svo-2024-map"]
+    branches: ["restore-3d-svo-terrain"]
     paths:
       - "index.html"
       - "sw.js"
