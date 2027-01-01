@@ -4359,7 +4359,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <section id="main">
       <div id="map-container" class="vestara-classic-map">
         <div id="map"></div>
-        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20270101-svo-terrain" loading="lazy" allow="fullscreen"></iframe>
+        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20270101-native-2024-map" loading="lazy" allow="fullscreen"></iframe>
         <button id="vestara3d-map-toggle" type="button">Карта: 3D</button>
         <div id="map-status">Карта загружается…</div>
         <button id="btn-clear-markers" title="Очистить метки на карте">🧹 Метки</button>
@@ -11406,10 +11406,6 @@ var FRONT=[[31.95,46.38],[32.35,46.55],[32.75,46.62],[32.85,46.72],[33.37,46.77]
 var FRONT_BORDER=[[38.30,49.82],[39.30,49.75],[40.10,49.60],[40.20,49.10],[40.05,48.70],[39.85,48.35],[39.75,47.85],[38.95,47.50],[38.40,47.10],[37.55,47.05],[36.80,46.68],[36.20,46.60],[35.35,46.40],[34.80,46.15],[34.20,46.08],[33.20,46.12],[32.90,46.10],[32.30,46.28]];
 var CRIMEA_POLY=[[33.6,46.15],[34.4,46.05],[35.0,45.7],[35.4,45.45],[36.0,45.4],[36.55,45.4],[36.6,45.25],[36.4,45.05],[35.5,44.95],[34.9,44.65],[34.4,44.5],[33.7,44.4],[33.4,44.6],[33.0,44.9],[32.6,45.35],[32.9,45.7],[33.3,46.0]];
 function chaikin(p,n){for(var k=0;k<n;k++){var o=[p[0]];for(var i=0;i<p.length-1;i++){var a=p[i],b=p[i+1];o.push([.75*a[0]+.25*b[0],.75*a[1]+.25*b[1]],[.25*a[0]+.75*b[0],.25*a[1]+.75*b[1]]);}o.push(p[p.length-1]);p=o;}return p;}
-window.paxSvo2024TerritoryRings=function(){
-  // Exact saved manual geometry: main land polygon plus separate Crimea polygon.
-  return [FRONT_BORDER.concat(chaikin(FRONT.slice(),4)),CRIMEA_POLY.slice()];
-};
 function occupiedFeatures(g){
   var line=chaikin(FRONT,4),props={NAME:'Occupied (RF)',PAX_OVERLAY:'occupied'};
   try{
@@ -17661,7 +17657,7 @@ sync();
   var lastSyncKey='';
   function phaseForDate(scenario,date){
     var year=Number(scenario),p=String(date||scenario+'-01').split('-'),dateYear=Number(p[0])||year,month=Number(p[1])||1;
-    if(dateYear>year)return year===1914||year===1945?2:(year===1936?1:0);
+    if(dateYear>year)return year===2024?1:(year===1914||year===1945?2:(year===1936?1:0));
     if(dateYear<year)return 0;
     if(year===1914)return month>=12?2:(month>=9?1:0);
     if(year===1936)return month>=11?1:0;
@@ -17704,7 +17700,7 @@ sync();
     window.__vestaraMapSyncStatus={scenario:scenario,phase:phase,childHash:childHash,childYear:childMap&&childMap.st?childMap.st.year:null,alreadyApplied:alreadyApplied};
     if(key===lastSyncKey&&alreadyApplied)return;
     lastSyncKey=key;
-    try{frame.contentWindow.postMessage({type:'vestara-map-set-year',year:Number(scenario)},'*');frame.contentWindow.postMessage({type:'vestara-map-sync',year:Number(scenario),date:date,phase:phase,events:events,territoryRings:(scenario==='2024'&&typeof window.paxSvo2024TerritoryRings==='function'?window.paxSvo2024TerritoryRings():[]),warsEnabled:warsEnabled},'*')}catch(e){}
+    try{frame.contentWindow.postMessage({type:'vestara-map-set-year',year:Number(scenario)},'*');frame.contentWindow.postMessage({type:'vestara-map-sync',year:Number(scenario),date:date,phase:phase,events:events,warsEnabled:warsEnabled},'*')}catch(e){}
   }
   frame.addEventListener('load',function(){
     if(!frame.getAttribute('src')||frame.getAttribute('src').indexOf('vestara-map-3d.html')===-1)return;
@@ -17716,101 +17712,9 @@ sync();
         doc.head.appendChild(style);
       }
     }catch(e){}
-    function mercatorY(lat){
-      lat=Math.max(-84,Math.min(84,Number(lat)));
-      return -Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*180/Math.PI;
-    }
-    function drawSvoTerrainTile(win,terrain,tile){
-      var rings=win.__vestaraSvoTerritoryRings2024;
-      if(!Array.isArray(rings)||!rings.length||!terrain.a||!tile||!tile.tt)return false;
-      var size=Number(tile.S),x0=Number(tile.x0),z0=Number(tile.z0);
-      if(!Number.isFinite(size)||size<=0||!Number.isFinite(x0)||!Number.isFinite(z0))return false;
-      var ctx=terrain.a,scale=512/size;
-      ctx.save();
-      try{
-        ctx.globalCompositeOperation='source-over';
-        ctx.globalAlpha=1;
-        ctx.beginPath();
-        for(var ri=0;ri<rings.length;ri++){
-          var ring=rings[ri];
-          if(!Array.isArray(ring)||ring.length<3)continue;
-          var started=false;
-          for(var pi=0;pi<ring.length;pi++){
-            var point=ring[pi];
-            if(!Array.isArray(point)||point.length<2)continue;
-            var px=(Number(point[0])-x0)*scale;
-            var py=(mercatorY(point[1])-z0)*scale;
-            if(!Number.isFinite(px)||!Number.isFinite(py))continue;
-            if(!started){ctx.moveTo(px,py);started=true;}
-            else ctx.lineTo(px,py);
-          }
-          if(started)ctx.closePath();
-        }
-        ctx.fillStyle='rgba(235,24,34,0.98)';
-        ctx.fill('evenodd');
-        ctx.strokeStyle='rgba(235,24,34,0.98)';
-        ctx.lineWidth=1.35;
-        ctx.stroke();
-      } finally {
-        ctx.restore();
-      }
-      tile.tt.needsUpdate=true;
-      if(terrain.r&&typeof terrain.r.initTexture==='function')terrain.r.initTexture(tile.tt);
-      return true;
-    }
-    function patchSvoTerrainMaterial(tile){
-      var material=tile&&tile.mat;
-      if(!material||material.__vestaraSvoTerrainShader||typeof material.fragmentShader!=='string')return;
-      var marker='vec3 col = mix(a, tc * (0.50 + 1.75 * min(lum, 0.55)) + a * 0.10, uTint * (1.0 - 0.2 * near));';
-      if(material.fragmentShader.indexOf(marker)<0){
-        window.__vestaraSvoTerrainStatus={error:'не найден участок шейдера текстуры рельефа'};
-        return;
-      }
-      var overlay=' float svoMask = smoothstep(0.40, 0.68, tc.r) * (1.0 - smoothstep(0.003, 0.025, tc.g)) * (1.0 - smoothstep(0.003, 0.03, tc.b)); col = mix(col, vec3(0.68, 0.045, 0.06), svoMask * 0.72);';
-      material.fragmentShader=material.fragmentShader.replace(marker,marker+overlay);
-      material.needsUpdate=true;
-      material.__vestaraSvoTerrainShader=true;
-    }
-    function refreshSvoTerrainOverlay(win,map){
-      var terrain=map&&map.ter;
-      if(!terrain)return;
-      terrain.tv=(Number(terrain.tv)||0)+1;
-      map.dirty=true;
-      map.last='';
-      var children=terrain.group&&terrain.group.children||[];
-      for(var i=0;i<children.length;i++)patchSvoTerrainMaterial(children[i]&&children[i].tile);
-    }
-    function installSvoTerrainPaint(win,map){
-      if(!win||!map||!map.ter)return;
-      var terrain=map.ter;
-      if(terrain.__vestaraSvoTerrainPaint)return;
-      if(typeof terrain.paint!=='function'||typeof terrain.build!=='function')return;
-      var originalPaint=terrain.paint,originalBuild=terrain.build;
-      terrain.paint=function(tile){
-        var result=originalPaint.apply(this,arguments);
-        try{
-          var active=win.__map&&win.__map.st;
-          if(active&&Number(active.year)===2024)drawSvoTerrainTile(win,this,tile);
-        }catch(error){
-          win.__vestaraSvoTerrainStatus={error:String(error).slice(0,180)};
-        }
-        return result;
-      };
-      terrain.build=function(tile){
-        var result=originalBuild.apply(this,arguments);
-        try{patchSvoTerrainMaterial(tile);}catch(error){
-          win.__vestaraSvoTerrainStatus={error:String(error).slice(0,180)};
-        }
-        return result;
-      };
-      terrain.__vestaraSvoTerrainPaint=true;
-      refreshSvoTerrainOverlay(win,map);
-      win.__vestaraSvoTerrainStatus={installed:true,method:'terrain-texture'};
-    }
     function stabilizeMap(){
       try{
         var win=frame.contentWindow,post=win.__post,map=win.__map,ter=map&&map.ter;
-        installSvoTerrainPaint(win,map);
         if(post)post.enabled=false;
         if(map&&typeof map.labels==='function'&&!map.__vestaraDynamicLabels){
           var originalLabels=map.labels;
@@ -17857,7 +17761,6 @@ sync();
             var data=event.data;
             if(!data||data.type!=='vestara-map-sync')return;
             win.__vestaraMapEvents=Array.isArray(data.events)?data.events:[];
-            win.__vestaraSvoTerritoryRings2024=Array.isArray(data.territoryRings)?data.territoryRings:[];
             function applyPhase(){
               var active=win.__map;
               if(!active)return;
@@ -17871,7 +17774,6 @@ sync();
               }
               if(active.st&&active.st.war!== (data.warsEnabled!==false))active.set({war:data.warsEnabled!==false});
               active.labels();
-              refreshSvoTerrainOverlay(win,active);
               active.dirty=true;
               active.last='';
               win.__vestaraMapApplied={year:Number(data.year),phase:desired,date:String(data.date||''),events:win.__vestaraMapEvents.length};

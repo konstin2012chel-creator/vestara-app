@@ -2,7 +2,7 @@ name: Restored 3D SVO terrain regression
 
 on:
   push:
-    branches: ["restore-3d-svo-terrain"]
+    branches: ["native-3d-svo-map-integration"]
     paths:
       - "index.html"
       - "sw.js"
