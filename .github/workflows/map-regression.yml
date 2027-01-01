@@ -1,0 +1,39 @@
+name: 3D map regression
+
+on:
+  push:
+    branches: [main, "fix/**"]
+    paths:
+      - "index.html"
+      - "svo-3d-overlay.js"
+      - "world3d.js"
+      - "world3d-map-regression.test.js"
+      - "sw.js"
+      - ".github/workflows/map-regression.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "svo-3d-overlay.js"
+      - "world3d.js"
+      - "world3d-map-regression.test.js"
+      - "sw.js"
+      - ".github/workflows/map-regression.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  map-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check svo-3d-overlay.js
+          node --check world3d-map-regression.test.js
+      - name: Run map regression tests
+        run: node world3d-map-regression.test.js
