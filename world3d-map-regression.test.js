@@ -139,6 +139,103 @@ test('SVO polygon triangulation handles rectangles, concave shapes, and multipol
   if (ribbon.segmentCount !== 2 || ribbon.indices.length !== 12) throw new Error('геометрия линии фронта построена неверно');
 });
 
+test('SVO meshes sample terrain heights and update when terrain tiles load', () => {
+  let tick = null;
+  let terrainLift = 120;
+
+  class MockAttribute {
+    constructor(array, itemSize) {
+      this.array = array;
+      this.itemSize = itemSize;
+      this.needsUpdate = false;
+    }
+  }
+  class MockGeometry {
+    constructor() {
+      this.attributes = {};
+      this.index = null;
+    }
+    setAttribute(name, attribute) { this.attributes[name] = attribute; }
+    getAttribute(name) { return this.attributes[name] || null; }
+    setIndex(index) { this.index = index; }
+    dispose() {}
+  }
+  class MockMaterial {
+    constructor(options) {
+      Object.assign(this, options || {});
+      this.uniforms = (options && options.uniforms) || {};
+    }
+    dispose() {}
+  }
+  class MockMesh {
+    constructor(geometry, material) {
+      this.geometry = geometry;
+      this.material = material;
+      this.position = { x: 0, y: 0, z: 0 };
+      this.userData = {};
+    }
+  }
+
+  const sampleGeometry = new MockGeometry();
+  sampleGeometry.setAttribute('position', new MockAttribute(new Float32Array([0, 0, 0]), 3));
+  const sample = new MockMesh(sampleGeometry, new MockMaterial({}));
+  const scene = {
+    children: [],
+    add(mesh) { this.children.push(mesh); },
+    remove(mesh) { this.children = this.children.filter(item => item !== mesh); }
+  };
+  const map = {
+    ter: {
+      group: { children: [sample] },
+      heightVer: 0,
+      surfaceAt(lon, mercatorLat) { return terrainLift + lon * 2 + mercatorLat * 3; }
+    },
+    u: { uExag: { value: 6 } },
+    sc: scene
+  };
+  const fakeWindow = {
+    setInterval(callback) { tick = callback; return 1; }
+  };
+
+  const state = svoOverlay.install(fakeWindow, map);
+  const square = { type: 'Polygon', coordinates: [[[0,0],[0.1,0],[0.1,0.1],[0,0.1],[0,0]]] };
+  const frontline = [[[0,0],[0.1,0.1]]];
+  svoOverlay.setData(fakeWindow, map, {
+    areas: [square],
+    frontlines: frontline,
+    version: 1,
+    phase: 0,
+    year: 2024
+  });
+
+  if (scene.children.length !== 3) throw new Error('ожидались заливка, тёмная обводка и линия фронта');
+  if (!state.fill || !state.frontLine) throw new Error('3D-геометрия территории не создана');
+  if (state.fill.mesh.material.depthTest !== true || state.fill.mesh.material.depthWrite !== false) {
+    throw new Error('материал заливки должен учитывать рельеф и не перекрывать глубину карты');
+  }
+
+  const position = state.fill.mesh.geometry.getAttribute('position').array;
+  const expectedHeight = map.ter.surfaceAt(position[0], position[2]) + 2;
+  if (Math.abs(position[1] - expectedHeight) > 0.01) {
+    throw new Error('вершина заливки не получила высоту поверхности terrain');
+  }
+
+  map.u.uExag.value = 9;
+  terrainLift = 320;
+  map.ter.heightVer = 4;
+  if (typeof tick !== 'function') throw new Error('не создан цикл обновления рельефа');
+  tick();
+
+  const updated = state.fill.mesh.geometry.getAttribute('position').array;
+  const expectedUpdatedHeight = map.ter.surfaceAt(updated[0], updated[2]) + 2;
+  if (Math.abs(updated[1] - expectedUpdatedHeight) > 0.01) {
+    throw new Error('геометрия не обновила высоту после загрузки новых DEM-тайлов');
+  }
+  if (state.fill.mesh.material.uniforms.uExag.value !== 9) {
+    throw new Error('слой не синхронизирует вертикальное преувеличение карты');
+  }
+});
+
 test('2024: disputed states are removed while the SVO map remains', () => {
   if(html.includes('function installSvoFrontlineOverlay') || html.includes('vestara-svo-frontline-overlay')) {
     throw new Error('старый Canvas-слой Кавказа остался');
