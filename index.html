@@ -3997,9 +3997,6 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
 #vestara3d-map-frame{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;z-index:610!important;background:#0e1a2b;display:block}
 #map-container.vestara-classic-map #vestara3d-map-frame{display:none!important}
 #map-container.vestara-classic-map #map-status{display:none!important}
-#vestara3d-map-toggle{position:absolute!important;left:12px!important;top:12px!important;z-index:1450!important;padding:9px 13px!important;border:1px solid rgba(212,175,55,.75)!important;border-radius:8px!important;background:rgba(13,19,31,.94)!important;color:#f2e7c8!important;font-weight:700!important;box-shadow:0 6px 22px rgba(0,0,0,.4)!important;backdrop-filter:blur(8px)}
-#vestara3d-map-toggle:hover{background:#263449!important}
-#vestara3d-map-toggle{display:block!important}
 </style>
 </head>
 <body>
@@ -4359,8 +4356,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <section id="main">
       <div id="map-container" class="vestara-classic-map">
         <div id="map"></div>
-        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20270101-svo-overlay-visible" loading="lazy" allow="fullscreen"></iframe>
-        <button id="vestara3d-map-toggle" type="button">Карта: 3D</button>
+        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20270101-svo-2024-phase-cachefix" loading="lazy" allow="fullscreen"></iframe>
         <div id="map-status">Карта загружается…</div>
         <button id="btn-clear-markers" title="Очистить метки на карте">🧹 Метки</button>
         <button id="mpChatBtn" title="Чат">💬<span class="badge" id="mpChatBadge" style="display:none">0</span></button>
@@ -4414,11 +4410,11 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
           <span>2D-карта</span>
         </label>
         <label id="vestaraMapBetaLabel" style="display:flex;align-items:center;gap:8px;flex:1;min-width:185px;padding:10px;border:1px solid rgba(255,65,65,.65);border-radius:8px;background:rgba(190,35,35,.07);cursor:pointer;font-size:13px">
-          <input id="vestaraMapMode3d" type="radio" name="vestaraMapMode" value="3d" checked onchange="setVestaraMapMode(this.value)">
+          <input id="vestaraMapMode3d" type="radio" name="vestaraMapMode" value="3d" onchange="setVestaraMapMode(this.value)">
           <strong style="color:#ff4545;font-weight:900;letter-spacing:.02em">3D-карта — БЕТА-ТЕСТ</strong>
         </label>
       </div>
-      <p style="font-size:11px;line-height:1.45;color:#ff7777;font-weight:700;margin-top:8px">Внимание: 3D-карта находится в бета-тестировании. Возможны визуальные ошибки и снижение производительности. По умолчанию используется 3D-карта; в настройках можно переключиться на 2D.</p>
+      <p style="font-size:11px;line-height:1.45;color:#ff7777;font-weight:700;margin-top:8px">Внимание: 3D-карта находится в бета-тестировании. Возможны визуальные ошибки и снижение производительности. По умолчанию используется классическая 2D-карта. При необходимости 3D-карту можно включить здесь; она загружается отдельно и может работать медленнее.</p>
     </section>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">
       <label style="display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:13px">
@@ -17588,17 +17584,16 @@ sync();
 (function(){
   'use strict';
   var frame=document.getElementById('vestara3d-map-frame');
-  var toggle=document.getElementById('vestara3d-map-toggle');
   var host=document.getElementById('map-container');
-  if(!frame||!toggle||!host)return;
-  var MAP_MODE_KEY='vestara_map_mode';
-  function storedMapMode(){try{return localStorage.getItem(MAP_MODE_KEY)==='2d'?'2d':'3d'}catch(e){return '3d'}}
+  if(!frame||!host)return;
+  var MAP_MODE_KEY='vestara_map_mode',activeMapMode='2d';
+  // Every fresh game load starts in 2D; a 3D choice applies only to the current session.
+  function storedMapMode(){return activeMapMode}
   function applyMapMode(mode,persist){
     var next=mode==='3d'?'3d':'2d';
+    activeMapMode=next;
     if(persist!==false){try{localStorage.setItem(MAP_MODE_KEY,next)}catch(e){}}
     host.classList.toggle('vestara-classic-map',next!=='3d');
-    toggle.textContent=next==='3d'?'Карта: 3D':'Карта: 2D';
-    toggle.title=next==='3d'?'3D-карта (бета-тест)':'Классическая 2D-карта';
     if(next==='3d'){
       if(!frame.getAttribute('src'))frame.setAttribute('src',frame.getAttribute('data-src')||'vestara-map-3d.html');
       lastSyncKey='';
@@ -17612,7 +17607,6 @@ sync();
     if(input)input.checked=true;
     return mode;
   };
-  toggle.addEventListener('click',function(){applyMapMode(host.classList.contains('vestara-classic-map')?'3d':'2d',true)});
 
   function ringContains(ring,lon,lat){
     if(!Array.isArray(ring)||ring.length<4)return false;
@@ -17687,8 +17681,6 @@ sync();
   }
   function syncMap(){
     var scenario=window.G&&String(G.scenario||'');
-    // В сценарии 2024 всегда показываем встроенную 3D-карту, даже если в localStorage остался выбор 2D.
-    if(scenario==='2024'&&host.classList.contains('vestara-classic-map'))applyMapMode('3d',false);
     if(host.classList.contains('vestara-classic-map')||!frame.getAttribute('src'))return;
     if(!/^(1914|1936|1945|2024)$/.test(scenario))return;
     var date=String(G.date||scenario+'-01'),phase=phaseForDate(scenario,date),events=collectMapEvents(scenario,date),warsEnabled=true; // Включаем слой территорий и фронта также для сценария 2024 (СВО).
@@ -17801,7 +17793,7 @@ sync();
     lastSyncKey='';
     syncMap();
   });
-  applyMapMode(storedMapMode(),false);
+  applyMapMode('2d',false);
   setInterval(syncMap,800);
   syncMap();
 })();
