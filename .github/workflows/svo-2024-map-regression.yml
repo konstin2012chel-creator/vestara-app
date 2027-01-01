@@ -1,0 +1,33 @@
+name: Restored SVO map regression
+
+on:
+  push:
+    branches: ["restore-legacy-svo-2024-map"]
+    paths:
+      - "index.html"
+      - "sw.js"
+      - "svo-2024-map-regression.test.js"
+      - ".github/workflows/svo-2024-map-regression.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "sw.js"
+      - "svo-2024-map-regression.test.js"
+      - ".github/workflows/svo-2024-map-regression.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  restored-map:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check test syntax
+        run: node --check svo-2024-map-regression.test.js
+      - name: Run restored SVO map tests
+        run: node svo-2024-map-regression.test.js
