@@ -74,13 +74,13 @@ testCase('старый вручную нарисованный слой пове
 });
 
 testCase('встроенные JavaScript-блоки index.html синтаксически корректны', () => {
-  const scripts = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)];
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   let checked = 0;
   for (let i = 0; i < scripts.length; i++) {
     const attrs = scripts[i][1] || '';
-    const typeMatch = attrs.match(/\\btype\\s*=\\s*["']([^"']+)["']/i);
+    const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
     const type = typeMatch ? typeMatch[1].toLowerCase() : '';
-    if (type && !/^(text|application)\\/(javascript|ecmascript)$/.test(type) && type !== 'module') continue;
+    if (type && !/^(text|application)\/(javascript|ecmascript)$/.test(type) && type !== 'module') continue;
     const code = (scripts[i][2] || '').trim();
     if (!code) continue;
     new vm.Script(code, {filename:'index.inline.'+i+'.js'});
@@ -90,4 +90,4 @@ testCase('встроенные JavaScript-блоки index.html синтакси
   console.log('     проверено встроенных скриптов: ' + checked);
 });
 
-console.log('\\nИтого: ' + passed + ' проверок пройдено.');
+console.log('\nИтого: ' + passed + ' проверок пройдено.');
