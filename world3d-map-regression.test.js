@@ -8,6 +8,7 @@ const three = fs.readFileSync(path.join(root, 'three.min.js'), 'utf8');
 const world = fs.readFileSync(path.join(root, 'world3d.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const map3d = fs.readFileSync(path.join(root, 'vestara-map-3d.html'), 'utf8');
+const svoOverlay = require(path.join(root, 'svo-3d-overlay.js'));
 
 const context = {
   console,
@@ -85,13 +86,41 @@ test('2D-карта по умолчанию, 3D доступна в настро
   if (!html.includes("localStorage.setItem(MAP_MODE_KEY,next)")) throw new Error('режим карты не сохраняется');
 });
 
-test('2024: SVO frontline is sent to and rendered on the 3D map', () => {
+test('2024: territory polygons and frontline are sent to the 3D map', () => {
   if (!html.includes("warsEnabled=scenario!=='2024'")) throw new Error('механика войны должна оставаться выключенной в сценарии 2024');
   if (!html.includes("frontlines:(scenario==='2024'&&Array.isArray(FRONTLINES_2024[String(phase)])? [FRONTLINES_2024[String(phase)]] : [])")) throw new Error('координаты линии СВО не передаются в 3D');
-  if (!html.includes("function installSvoFrontlineOverlay(win,map)")) throw new Error('нет 3D-рендерера линии СВО');
-  if (!html.includes("canvas.id='vestara-svo-frontline-overlay'")) throw new Error('нет canvas-слоя линии СВО');
-  if (!html.includes("rgba(190,43,42,.92)")) throw new Error('не найден визуальный стиль линии фронта');
+  if (!html.includes('window.__vestaraSvoTerritory2024=fr.map')) throw new Error('геометрия основной карты не публикуется для 3D');
+  if (!html.includes('frontAreas:') || !html.includes('territoryVersion:territoryVersion')) throw new Error('GeoJSON территории не передаётся в iframe');
+  if (!html.includes('VestaraSvo3DOverlay.install') || !html.includes('VestaraSvo3DOverlay.setData')) throw new Error('3D-модуль СВО не подключён к карте');
+  if (html.includes('function installSvoFrontlineOverlay') || html.includes('vestara-svo-frontline-overlay')) throw new Error('старый экранный Canvas-слой всё ещё используется');
   if (html.includes('__vestaraCaucasusRegions') || html.includes('caucasus-regions-2024.geojson')) throw new Error('в 3D-слое снова подключены спорные регионы');
+});
+
+test('2024: SVO overlay follows the real 3D terrain surface', () => {
+  const overlay = fs.readFileSync(path.join(root, 'svo-3d-overlay.js'), 'utf8');
+  for (const token of ['map.ter.surfaceAt', 'map.ter.heightAt', 'uExag', 'depthTest: true', 'map.sc.add(mesh)']) {
+    if (!overlay.includes(token)) throw new Error('в 3D-модуле отсутствует привязка к рельефу: ' + token);
+  }
+  if (overlay.includes("createElement('canvas')") || overlay.includes('getBoundingClientRect')) {
+    throw new Error('SVO по-прежнему рисуется в экранных координатах');
+  }
+});
+
+test('SVO polygon triangulation handles rectangles, concave shapes, and multipolygons', () => {
+  const square = { type: 'Polygon', coordinates: [[[0,0],[2,0],[2,2],[0,2],[0,0]]] };
+  const concave = { type: 'Polygon', coordinates: [[[0,0],[2,0],[2,1],[1,1],[1,2],[0,2],[0,0]]] };
+  const multi = { type: 'MultiPolygon', coordinates: [
+    [[[0,0],[1,0],[1,1],[0,1],[0,0]]],
+    [[[2,0],[3,0],[3,1],[2,1],[2,0]]]
+  ] };
+  const squareMesh = svoOverlay.buildAreaTopology([square], { maxEdge: 10, maxDepth: 0 });
+  const concaveMesh = svoOverlay.buildAreaTopology([concave], { maxEdge: 10, maxDepth: 0 });
+  const multiMesh = svoOverlay.buildAreaTopology([multi], { maxEdge: 10, maxDepth: 0 });
+  if (squareMesh.triangleCount !== 2) throw new Error('прямоугольник должен состоять из двух треугольников');
+  if (concaveMesh.triangleCount !== 4) throw new Error('вогнутый контур триангулирован неверно');
+  if (multiMesh.triangleCount !== 4) throw new Error('MultiPolygon потерял одну из частей');
+  const ribbon = svoOverlay.buildRibbonTopology([[[0,0],[1,1],[2,1]]], 0.02);
+  if (ribbon.segmentCount !== 2 || ribbon.indices.length !== 12) throw new Error('геометрия линии фронта построена неверно');
 });
 
 test('2024: disputed states are removed while the SVO map remains', () => {
@@ -114,7 +143,8 @@ test('2024: карта СВО сохраняет геометрию линии �
 });
 test('PWA cache version is bumped for Caucasus map outlines', () => {
   const sw=fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if(!sw.includes("const CACHE='vestara-v23';")) throw new Error('PWA cache не обновлён до v22');
+  if(!sw.includes("const CACHE='vestara-v24';")) throw new Error('PWA cache не обновлён до v24');
+  if(!sw.includes("'./svo-3d-overlay.js'")) throw new Error('3D-модуль СВО не добавлен в кэш оболочки');
 });
 
 process.exit(failed ? 1 : 0);
