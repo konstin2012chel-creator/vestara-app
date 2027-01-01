@@ -37,7 +37,7 @@ for (const era of [1, 2, 3, 4]) {
     if (!api || typeof api._mk !== 'function' || typeof api._route !== 'function' || typeof api._sty !== 'function') {
       throw new Error('публичный API VESTARA3D неполный');
     }
-    if (api._sty({ n: 'Berlin', cn: 'Germany' }, era, 3) !== 'berlin') {
+    if (api._sty({ n: 'Берлин', cn: 'Germany' }, era, 3) !== 'berlin') {
       throw new Error('стиль города не определяется для эпохи ' + era);
     }
   });
@@ -84,6 +84,22 @@ test('2D-карта по умолчанию, 3D загружается лени�
     throw new Error('бета-метка 3D не найдена или не красная');
   }
   if (!html.includes('localStorage.setItem(MAP_MODE_KEY,next)')) throw new Error('режим карты не сохраняется');
+});
+
+test('index.html inline JavaScript parses without syntax errors', () => {
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  let checked = 0;
+  for (let i = 0; i < scripts.length; i++) {
+    const attrs = scripts[i][1] || '';
+    const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
+    const type = typeMatch ? typeMatch[1].toLowerCase() : '';
+    if (type && !/^(text|application)\/(javascript|ecmascript)$/.test(type) && type !== 'module') continue;
+    const source = scripts[i][2] || '';
+    if (!source.trim()) continue;
+    new vm.Script(source, { filename: 'index.inline.' + i + '.js' });
+    checked++;
+  }
+  if (!checked) throw new Error('не найдены встроенные JavaScript-блоки');
 });
 
 test('2024: territory polygons and frontline are sent to the 3D map', () => {
@@ -141,7 +157,7 @@ test('2024: карта СВО сохраняет геометрию линии �
   if(!html.includes('var FRONT=[') || !html.includes('var FRONT_BORDER=[')) throw new Error('нет встроенной геометрии линии контроля СВО');
   if(!html.includes('var SHOW_2024_OVERLAYS=true')) throw new Error('отрисовка слоя 2024 выключена');
 });
-test('PWA cache version is bumped for Caucasus map outlines', () => {
+test('PWA cache version includes the terrain-aware SVO overlay', () => {
   const sw=fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   if(!sw.includes("const CACHE='vestara-v24';")) throw new Error('PWA cache не обновлён до v24');
   if(!sw.includes("'./svo-3d-overlay.js'")) throw new Error('3D-модуль СВО не добавлен в кэш оболочки');
