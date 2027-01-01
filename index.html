@@ -4359,7 +4359,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <section id="main">
       <div id="map-container" class="vestara-classic-map">
         <div id="map"></div>
-        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20270101-native-2024-map" loading="lazy" allow="fullscreen"></iframe>
+        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20270101-2024-source-map" loading="lazy" allow="fullscreen"></iframe>
         <button id="vestara3d-map-toggle" type="button">Карта: 3D</button>
         <div id="map-status">Карта загружается…</div>
         <button id="btn-clear-markers" title="Очистить метки на карте">🧹 Метки</button>
@@ -17686,8 +17686,10 @@ sync();
     return out.slice(-40);
   }
   function syncMap(){
-    if(host.classList.contains('vestara-classic-map')||!frame.getAttribute('src'))return;
     var scenario=window.G&&String(G.scenario||'');
+    // В сценарии 2024 всегда показываем встроенную 3D-карту, даже если в localStorage остался выбор 2D.
+    if(scenario==='2024'&&host.classList.contains('vestara-classic-map'))applyMapMode('3d',false);
+    if(host.classList.contains('vestara-classic-map')||!frame.getAttribute('src'))return;
     if(!/^(1914|1936|1945|2024)$/.test(scenario))return;
     var date=String(G.date||scenario+'-01'),phase=phaseForDate(scenario,date),events=collectMapEvents(scenario,date),warsEnabled=scenario!=='2024';
     var key=scenario+'|'+date+'|'+String(G.turn||0)+'|'+String(warsEnabled)+'|'+JSON.stringify(events);
