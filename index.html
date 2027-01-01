@@ -17657,7 +17657,7 @@ sync();
   var lastSyncKey='';
   function phaseForDate(scenario,date){
     var year=Number(scenario),p=String(date||scenario+'-01').split('-'),dateYear=Number(p[0])||year,month=Number(p[1])||1;
-    if(dateYear>year)return year===1914||year===1945?2:(year===1936?1:0);
+    if(dateYear>year)return year===2024?1:(year===1914||year===1945?2:(year===1936?1:0));
     if(dateYear<year)return 0;
     if(year===1914)return month>=12?2:(month>=9?1:0);
     if(year===1936)return month>=11?1:0;
