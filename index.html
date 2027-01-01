@@ -3993,6 +3993,14 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
 <meta name="theme-color" content="#0f0f14">
 <link rel="apple-touch-icon" href="icon-192.png">
 
+<style id="vestara3d-map-integration">
+#vestara3d-map-frame{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;z-index:610!important;background:#0e1a2b;display:block}
+#map-container.vestara-classic-map #vestara3d-map-frame{display:none!important}
+#map-container.vestara-classic-map #map-status{display:none!important}
+#vestara3d-map-toggle{position:absolute!important;left:12px!important;top:12px!important;z-index:1450!important;padding:9px 13px!important;border:1px solid rgba(212,175,55,.75)!important;border-radius:8px!important;background:rgba(13,19,31,.94)!important;color:#f2e7c8!important;font-weight:700!important;box-shadow:0 6px 22px rgba(0,0,0,.4)!important;backdrop-filter:blur(8px)}
+#vestara3d-map-toggle:hover{background:#263449!important}
+#vestara3d-map-toggle{display:block!important}
+</style>
 </head>
 <body>
 
@@ -4351,6 +4359,7 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <section id="main">
       <div id="map-container" class="vestara-classic-map">
         <div id="map"></div>
+        <iframe id="vestara3d-map-frame" title="3D-карта VESTARA" data-src="vestara-map-3d.html?v=20270101-svo-terrain" loading="lazy" allow="fullscreen"></iframe>
         <div id="map-status">Карта загружается…</div>
         <button id="btn-clear-markers" title="Очистить метки на карте">🧹 Метки</button>
         <button id="mpChatBtn" title="Чат">💬<span class="badge" id="mpChatBadge" style="display:none">0</span></button>
@@ -4398,7 +4407,17 @@ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+t+' '+t+'" width=
     <p style="font-size:12px;color:var(--dim);margin-bottom:14px">Выберите бесплатную модель на устройстве или подключите собственный API. В мультиплеере ИИ обрабатывается на компьютере хоста.</p>
     <section id="vestaraMapSettings" style="border:1px solid var(--border);border-radius:10px;padding:12px;margin:0 0 16px;background:rgba(255,255,255,.025)">
       <div style="font-size:11px;letter-spacing:.08em;color:var(--dim);font-weight:800;margin-bottom:9px">КАРТА МИРА</div>
-      <div style="font-size:13px;line-height:1.55;color:var(--text)">Используется классическая карта VESTARA. Для сценария 2024 восстановлена сохранённая карта СВО за январь 2024: залитая территория и отдельный контур Крыма.</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <label style="display:flex;align-items:center;gap:8px;flex:1;min-width:145px;padding:10px;border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:13px">
+          <input id="vestaraMapMode2d" type="radio" name="vestaraMapMode" value="2d" onchange="setVestaraMapMode(this.value)">
+          <span>2D-карта</span>
+        </label>
+        <label id="vestaraMapBetaLabel" style="display:flex;align-items:center;gap:8px;flex:1;min-width:185px;padding:10px;border:1px solid rgba(255,65,65,.65);border-radius:8px;background:rgba(190,35,35,.07);cursor:pointer;font-size:13px">
+          <input id="vestaraMapMode3d" type="radio" name="vestaraMapMode" value="3d" checked onchange="setVestaraMapMode(this.value)">
+          <strong style="color:#ff4545;font-weight:900;letter-spacing:.02em">3D-карта — БЕТА-ТЕСТ</strong>
+        </label>
+      </div>
+      <p style="font-size:11px;line-height:1.45;color:#ff7777;font-weight:700;margin-top:8px">Внимание: 3D-карта находится в бета-тестировании. Возможны визуальные ошибки и снижение производительности. По умолчанию используется 3D-карта; в настройках можно переключиться на 2D.</p>
     </section>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">
       <label style="display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:13px">
@@ -11386,6 +11405,10 @@ var FRONT=[[31.95,46.38],[32.35,46.55],[32.75,46.62],[32.85,46.72],[33.37,46.77]
 var FRONT_BORDER=[[38.30,49.82],[39.30,49.75],[40.10,49.60],[40.20,49.10],[40.05,48.70],[39.85,48.35],[39.75,47.85],[38.95,47.50],[38.40,47.10],[37.55,47.05],[36.80,46.68],[36.20,46.60],[35.35,46.40],[34.80,46.15],[34.20,46.08],[33.20,46.12],[32.90,46.10],[32.30,46.28]];
 var CRIMEA_POLY=[[33.6,46.15],[34.4,46.05],[35.0,45.7],[35.4,45.45],[36.0,45.4],[36.55,45.4],[36.6,45.25],[36.4,45.05],[35.5,44.95],[34.9,44.65],[34.4,44.5],[33.7,44.4],[33.4,44.6],[33.0,44.9],[32.6,45.35],[32.9,45.7],[33.3,46.0]];
 function chaikin(p,n){for(var k=0;k<n;k++){var o=[p[0]];for(var i=0;i<p.length-1;i++){var a=p[i],b=p[i+1];o.push([.75*a[0]+.25*b[0],.75*a[1]+.25*b[1]],[.25*a[0]+.75*b[0],.25*a[1]+.75*b[1]]);}o.push(p[p.length-1]);p=o;}return p;}
+window.paxSvo2024TerritoryRings=function(){
+  // Exact saved manual geometry: main land polygon plus separate Crimea polygon.
+  return [FRONT_BORDER.concat(chaikin(FRONT.slice(),4)),CRIMEA_POLY.slice()];
+};
 function occupiedFeatures(g){
   var line=chaikin(FRONT,4),props={NAME:'Occupied (RF)',PAX_OVERLAY:'occupied'};
   try{
@@ -17564,5 +17587,319 @@ sync();
 })();
 </script>
 
+<script id="vestara3d-map-bridge">
+(function(){
+  'use strict';
+  var frame=document.getElementById('vestara3d-map-frame');
+  var toggle=document.getElementById('vestara3d-map-toggle');
+  var host=document.getElementById('map-container');
+  if(!frame||!toggle||!host)return;
+  var MAP_MODE_KEY='vestara_map_mode';
+  function storedMapMode(){try{return localStorage.getItem(MAP_MODE_KEY)==='2d'?'2d':'3d'}catch(e){return '3d'}}
+  function applyMapMode(mode,persist){
+    var next=mode==='3d'?'3d':'2d';
+    if(persist!==false){try{localStorage.setItem(MAP_MODE_KEY,next)}catch(e){}}
+    host.classList.toggle('vestara-classic-map',next!=='3d');
+    toggle.textContent=next==='3d'?'Карта: 3D':'Карта: 2D';
+    toggle.title=next==='3d'?'3D-карта (бета-тест)':'Классическая 2D-карта';
+    if(next==='3d'){
+      if(!frame.getAttribute('src'))frame.setAttribute('src',frame.getAttribute('data-src')||'vestara-map-3d.html');
+      lastSyncKey='';
+      setTimeout(syncMap,160);
+    }else if(window.map&&typeof window.map.invalidateSize==='function')setTimeout(function(){window.map.invalidateSize(true)},100);
+    return next;
+  }
+  window.setVestaraMapMode=function(mode){return applyMapMode(mode,true)};
+  window.loadVestaraMapModeSetting=function(){
+    var mode=storedMapMode(),input=document.querySelector('input[name="vestaraMapMode"][value="'+mode+'"]');
+    if(input)input.checked=true;
+    return mode;
+  };
+  toggle.addEventListener('click',function(){applyMapMode(host.classList.contains('vestara-classic-map')?'3d':'2d',true)});
+
+  function ringContains(ring,lon,lat){
+    if(!Array.isArray(ring)||ring.length<4)return false;
+    var inside=false;
+    for(var i=0,j=ring.length-1;i<ring.length;j=i++){
+      var xi=ring[i][0],yi=ring[i][1],xj=ring[j][0],yj=ring[j][1];
+      var cross=((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/((yj-yi)||1e-15)+xi);
+      if(cross)inside=!inside;
+    }
+    return inside;
+  }
+  function polygonContains(poly,lon,lat){
+    if(!poly||!poly.length||!ringContains(poly[0],lon,lat))return false;
+    for(var i=1;i<poly.length;i++)if(ringContains(poly[i],lon,lat))return false;
+    return true;
+  }
+  function geometryContains(geometry,lon,lat){
+    if(!geometry)return false;
+    if(geometry.type==='Polygon')return polygonContains(geometry.coordinates,lon,lat);
+    if(geometry.type==='MultiPolygon')return geometry.coordinates.some(function(p){return polygonContains(p,lon,lat)});
+    if(geometry.type==='GeometryCollection')return (geometry.geometries||[]).some(function(g){return geometryContains(g,lon,lat)});
+    return false;
+  }
+
+  window.addEventListener('message',function(event){
+    if(event.source!==frame.contentWindow)return;
+    var data=event.data;
+    if(!data||data.type!=='vestara-map-tap')return;
+    var gameYear=window.G&&String(G.scenario||'');
+    if(gameYear&&data.year&&String(data.year)!==gameYear){if(typeof window.toast==='function')window.toast('Год 3D-карты не совпадает с игровым сценарием. Выберите тот же год.');return;}
+    var lat=Number(data.lat),lon=Number(data.lon);
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat > 90||lon < -180||lon > 180)return;
+    if(!window.geoLayer||typeof geoLayer.eachLayer!=='function')return;
+    var selected=null;
+    geoLayer.eachLayer(function(layer){
+      var feature=layer&&layer.feature;
+      if(feature&&geometryContains(feature.geometry,lon,lat))selected=layer;
+    });
+    if(selected&&typeof selected.fire==='function')selected.fire('click');
+  });
+
+  var lastSyncKey='';
+  function phaseForDate(scenario,date){
+    var year=Number(scenario),p=String(date||scenario+'-01').split('-'),dateYear=Number(p[0])||year,month=Number(p[1])||1;
+    if(dateYear>year)return year===1914||year===1945?2:(year===1936?1:0);
+    if(dateYear<year)return 0;
+    if(year===1914)return month>=12?2:(month>=9?1:0);
+    if(year===1936)return month>=11?1:0;
+    if(year===1945)return month>=9?2:(month>=4?1:0);
+    if(year===2024)return month>=12?1:0; // 8 July snapshot through November; 31 December snapshot in December.
+    return 0;
+  }
+  function collectMapEvents(scenario,date){
+    var out=[],turn=Number(G&&G.turn)||1,markers=G&&Array.isArray(G.mapMarkers)?G.mapMarkers:[];
+    markers.forEach(function(m){
+      if(!m||typeof m!=='object'||m.type==='arrow')return;
+      var born=Number(m.turn)||1,expires=Number(m.expires)||5;
+      if(turn-born>=expires)return;
+      try{
+        var pos=typeof window.resolveMarkerPosition==='function'?window.resolveMarkerPosition(m):null;
+        if(!pos||!Number.isFinite(Number(pos[0]))||!Number.isFinite(Number(pos[1])))return;
+        out.push({lat:Number(pos[0]),lng:Number(pos[1]),label:String(m.label||m.target||'Событие').slice(0,64),detail:String(m.target||m.type||'Игровое событие').slice(0,80),kind:String(m.type||'event')});
+      }catch(e){}
+    });
+    if(scenario==='1914'&&String(date)>='1914-07'&&String(date)<'1914-09'){
+      out.push({lat:44.82,lng:20.46,label:'Начало войны: Австро-Сербия',detail:'28 июля 1914 года',kind:'event'});
+    }
+    if(scenario==='1936'&&String(date)>='1936-07'&&String(date)<'1936-11'){
+      out.push({lat:40.42,lng:-3.70,label:'Начало гражданской войны в Испании',detail:'Июль 1936 года',kind:'event'});
+    }
+    return out.slice(-40);
+  }
+  function syncMap(){
+    if(host.classList.contains('vestara-classic-map')||!frame.getAttribute('src'))return;
+    var scenario=window.G&&String(G.scenario||'');
+    if(!/^(1914|1936|1945|2024)$/.test(scenario))return;
+    var date=String(G.date||scenario+'-01'),phase=phaseForDate(scenario,date),events=collectMapEvents(scenario,date),warsEnabled=scenario!=='2024';
+    var key=scenario+'|'+date+'|'+String(G.turn||0)+'|'+String(warsEnabled)+'|'+JSON.stringify(events);
+    var childHash='',childMap=null,alreadyApplied=false;
+    try{
+      childHash=String(frame.contentWindow.location.hash||'');
+      childMap=frame.contentWindow.__map||null;
+      alreadyApplied=!!(childMap&&childMap.st&&childMap.st.year===Number(scenario)&&childMap.st.phase===phase&&childMap.st.war===warsEnabled&&childHash==='#'+scenario+'-'+(phase+1));
+    }catch(e){}
+    window.__vestaraMapSyncStatus={scenario:scenario,phase:phase,childHash:childHash,childYear:childMap&&childMap.st?childMap.st.year:null,alreadyApplied:alreadyApplied};
+    if(key===lastSyncKey&&alreadyApplied)return;
+    lastSyncKey=key;
+    try{frame.contentWindow.postMessage({type:'vestara-map-set-year',year:Number(scenario)},'*');frame.contentWindow.postMessage({type:'vestara-map-sync',year:Number(scenario),date:date,phase:phase,events:events,territoryRings:(scenario==='2024'&&typeof window.paxSvo2024TerritoryRings==='function'?window.paxSvo2024TerritoryRings():[]),warsEnabled:warsEnabled},'*')}catch(e){}
+  }
+  frame.addEventListener('load',function(){
+    if(!frame.getAttribute('src')||frame.getAttribute('src').indexOf('vestara-map-3d.html')===-1)return;
+    try{
+      var doc=frame.contentDocument;
+      if(doc){
+        var style=doc.createElement('style');
+        style.textContent='#root > div > :not(:first-child){display:none!important}#root > div > div:first-child{left:0!important;right:0!important;width:100%!important}';
+        doc.head.appendChild(style);
+      }
+    }catch(e){}
+    function mercatorY(lat){
+      lat=Math.max(-84,Math.min(84,Number(lat)));
+      return -Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*180/Math.PI;
+    }
+    function drawSvoTerrainTile(win,terrain,tile){
+      var rings=win.__vestaraSvoTerritoryRings2024;
+      if(!Array.isArray(rings)||!rings.length||!terrain.a||!tile||!tile.tt)return false;
+      var size=Number(tile.S),x0=Number(tile.x0),z0=Number(tile.z0);
+      if(!Number.isFinite(size)||size<=0||!Number.isFinite(x0)||!Number.isFinite(z0))return false;
+      var ctx=terrain.a,scale=512/size;
+      ctx.save();
+      try{
+        ctx.globalCompositeOperation='source-over';
+        ctx.globalAlpha=1;
+        ctx.beginPath();
+        for(var ri=0;ri<rings.length;ri++){
+          var ring=rings[ri];
+          if(!Array.isArray(ring)||ring.length<3)continue;
+          var started=false;
+          for(var pi=0;pi<ring.length;pi++){
+            var point=ring[pi];
+            if(!Array.isArray(point)||point.length<2)continue;
+            var px=(Number(point[0])-x0)*scale;
+            var py=(mercatorY(point[1])-z0)*scale;
+            if(!Number.isFinite(px)||!Number.isFinite(py))continue;
+            if(!started){ctx.moveTo(px,py);started=true;}
+            else ctx.lineTo(px,py);
+          }
+          if(started)ctx.closePath();
+        }
+        ctx.fillStyle='rgba(235,24,34,0.98)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle='rgba(235,24,34,0.98)';
+        ctx.lineWidth=1.35;
+        ctx.stroke();
+      } finally {
+        ctx.restore();
+      }
+      tile.tt.needsUpdate=true;
+      if(terrain.r&&typeof terrain.r.initTexture==='function')terrain.r.initTexture(tile.tt);
+      return true;
+    }
+    function patchSvoTerrainMaterial(tile){
+      var material=tile&&tile.mat;
+      if(!material||material.__vestaraSvoTerrainShader||typeof material.fragmentShader!=='string')return;
+      var marker='vec3 col = mix(a, tc * (0.50 + 1.75 * min(lum, 0.55)) + a * 0.10, uTint * (1.0 - 0.2 * near));';
+      if(material.fragmentShader.indexOf(marker)<0){
+        window.__vestaraSvoTerrainStatus={error:'не найден участок шейдера текстуры рельефа'};
+        return;
+      }
+      var overlay=' float svoMask = smoothstep(0.40, 0.68, tc.r) * (1.0 - smoothstep(0.003, 0.025, tc.g)) * (1.0 - smoothstep(0.003, 0.03, tc.b)); col = mix(col, vec3(0.68, 0.045, 0.06), svoMask * 0.72);';
+      material.fragmentShader=material.fragmentShader.replace(marker,marker+overlay);
+      material.needsUpdate=true;
+      material.__vestaraSvoTerrainShader=true;
+    }
+    function refreshSvoTerrainOverlay(win,map){
+      var terrain=map&&map.ter;
+      if(!terrain)return;
+      terrain.tv=(Number(terrain.tv)||0)+1;
+      map.dirty=true;
+      map.last='';
+      var children=terrain.group&&terrain.group.children||[];
+      for(var i=0;i<children.length;i++)patchSvoTerrainMaterial(children[i]&&children[i].tile);
+    }
+    function installSvoTerrainPaint(win,map){
+      if(!win||!map||!map.ter)return;
+      var terrain=map.ter;
+      if(terrain.__vestaraSvoTerrainPaint)return;
+      if(typeof terrain.paint!=='function'||typeof terrain.build!=='function')return;
+      var originalPaint=terrain.paint,originalBuild=terrain.build;
+      terrain.paint=function(tile){
+        var result=originalPaint.apply(this,arguments);
+        try{
+          var active=win.__map&&win.__map.st;
+          if(active&&Number(active.year)===2024)drawSvoTerrainTile(win,this,tile);
+        }catch(error){
+          win.__vestaraSvoTerrainStatus={error:String(error).slice(0,180)};
+        }
+        return result;
+      };
+      terrain.build=function(tile){
+        var result=originalBuild.apply(this,arguments);
+        try{patchSvoTerrainMaterial(tile);}catch(error){
+          win.__vestaraSvoTerrainStatus={error:String(error).slice(0,180)};
+        }
+        return result;
+      };
+      terrain.__vestaraSvoTerrainPaint=true;
+      refreshSvoTerrainOverlay(win,map);
+      win.__vestaraSvoTerrainStatus={installed:true,method:'terrain-texture'};
+    }
+    function stabilizeMap(){
+      try{
+        var win=frame.contentWindow,post=win.__post,map=win.__map,ter=map&&map.ter;
+        installSvoTerrainPaint(win,map);
+        if(post)post.enabled=false;
+        if(map&&typeof map.labels==='function'&&!map.__vestaraDynamicLabels){
+          var originalLabels=map.labels;
+          map.labels=function(){
+            originalLabels.apply(this,arguments);
+            var events=Array.isArray(win.__vestaraMapEvents)?win.__vestaraMapEvents:[];
+            for(var i=0;i<events.length;i++){
+              var ev=events[i],lat=Number(ev.lat),lng=Number(ev.lng);
+              if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>84||Math.abs(lng)>180)continue;
+              var kind=ev.kind==='fort'?'siege':(ev.kind==='battle'||ev.kind==='unit'?'war':'event');
+              var title=String(ev.label||'Событие').slice(0,64),detail=String(ev.detail||'Игровое событие').slice(0,80);
+              var mercator=-Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*180/Math.PI;
+              this.lbs.push({k:'bt',t:title,sub:detail,x:lng,z:mercator,p:4000000-i,s:1,b:{n:title,d:detail,p:[lng,lat],k:kind,r:1}});
+            }
+            this.lbs.sort(function(a,b){return b.p-a.p});
+          };
+          map.__vestaraDynamicLabels=true;
+        }
+        if(ter&&map.r&&map.r.domElement&&map.r.domElement.isConnected&&!ter.__vestaraStableLod){
+          ter.sel=function(tile,offset,camera,pixels,allow){
+            if(!this.seenBox(tile,offset))return;
+            var projected=this.px(tile,offset,camera,pixels);
+            var threshold=tile.__vestaraSplit?this.split*.82:this.split*1.18;
+            tile.__vestaraSplit=projected>threshold&&tile.z<this.maxZ;
+            if(tile.__vestaraSplit){
+              var children=this.kids(tile).filter(function(child){return this.seenBox(child,offset)}.bind(this));
+              var ready=children.length>0&&children.every(function(child){return child.ready});
+              for(var i=0;i<children.length;i++)if(!children[i].ready)this.want(children[i],projected/children[i].z);
+              for(var j=0;j<children.length;j++)this.sel(children[j],offset,camera,pixels,allow&&ready);
+              if(ready)return;
+            }
+            if(allow){
+              if(tile.ready){this.show.push([tile,offset]);tile.seen=this.fr;}
+              else this.want(tile,1e6);
+            }
+          };
+          ter.__vestaraStableLod=true;
+        }
+
+        if(map&&typeof map.set==='function'&&!win.__vestaraMapSyncListener){
+          win.__vestaraMapSyncListener=true;
+          win.addEventListener('message',function(event){
+            if(event.origin!==win.location.origin)return;
+            var data=event.data;
+            if(!data||data.type!=='vestara-map-sync')return;
+            win.__vestaraMapEvents=Array.isArray(data.events)?data.events:[];
+            win.__vestaraSvoTerritoryRings2024=Array.isArray(data.territoryRings)?data.territoryRings:[];
+            function applyPhase(){
+              var active=win.__map;
+              if(!active)return;
+              var desired=Math.max(0,Math.min(2,Number(data.phase)||0));
+              if(active.st&&active.st.year===Number(data.year)&&active.st.phase!==desired){
+                try{
+                  var nav=win.document.querySelector('#root nav'),row=nav&&nav.firstElementChild,button=row&&row.children[desired];
+                  if(button&&typeof button.click==='function')button.click();
+                  else active.set({year:Number(data.year),phase:desired});
+                }catch(e){try{active.set({year:Number(data.year),phase:desired})}catch(ignore){}}
+              }
+              if(active.st&&active.st.war!== (data.warsEnabled!==false))active.set({war:data.warsEnabled!==false});
+              active.labels();
+              refreshSvoTerrainOverlay(win,active);
+              active.dirty=true;
+              active.last='';
+              win.__vestaraMapApplied={year:Number(data.year),phase:desired,date:String(data.date||''),events:win.__vestaraMapEvents.length};
+            }
+            var active=win.__map;
+            if(!active)return;
+            if(!active.st||active.st.year!==Number(data.year)){
+              win.postMessage({type:'vestara-map-set-year',year:Number(data.year)},'*');
+              setTimeout(applyPhase,120);
+            }else applyPhase();
+          });
+        }
+        if(map&&ter&&map.r&&map.r.domElement&&map.r.domElement.isConnected){
+          win.__vestaraMapStability={postDisabled:!!post&&!post.enabled,lodHysteresis:!!ter.__vestaraStableLod,dynamicEvents:!!map.__vestaraDynamicLabels};
+          lastSyncKey='';
+          syncMap();
+          return;
+        }
+      }catch(e){}
+      setTimeout(stabilizeMap,120);
+    }
+    stabilizeMap();
+    lastSyncKey='';
+    syncMap();
+  });
+  applyMapMode(storedMapMode(),false);
+  setInterval(syncMap,800);
+  syncMap();
+})();
+</script>
 </body>
 </html>
